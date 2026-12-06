@@ -149,6 +149,15 @@ const CITY_VIEW_DISTANCE = 23_000;
 const MID_TEX_SIZE = 3072;
 /** How much long flights climb (rho in van Wijk and Nuij; Mapbox's default is 1.42). */
 const FLY_CURVE = 1.42;
+
+/**
+ * How long moves between the cities happen. 'fade' (owner, 6 Dec 2026: the flight made
+ * them giddy): the map fades out, the camera jumps, and the map fades back in.
+ * 'fly' restores the smooth zoom-and-pan flight below.
+ */
+const LONG_MOVE: 'fade' | 'fly' = 'fade';
+/** How long the map takes to fade out before a long move (and, in CSS, to fade back in). */
+const FADE_MS = 180;
 /** The opening view's starting turn: 30 degrees clockwise (north points up and to the right). */
 const OPENING_TURN = THREE.MathUtils.degToRad(30);
 
@@ -279,6 +288,8 @@ export class CityScene {
   private pins: Pin[] = [];
   private overview: { center: THREE.Vector3; radius: number; box: THREE.Box3 };
   private flight: Flight | null = null;
+  /** A pending fade switch (long moves such as Makkah to Madinah): timers to clear if interrupted. */
+  private fadeTimers: number[] = [];
   private raf = 0;
   private last = 0;
   private needsRender = true;
@@ -1184,6 +1195,7 @@ export class CityScene {
       d * Math.cos(p),
       target.z + d * Math.sin(p) * Math.cos(azimuth),
     );
+    this.cancelFade();
     if (!animate || this.reducedMotion) {
       this.flight = null;
       this.camera.position.copy(toPos);
@@ -1199,6 +1211,10 @@ export class CityScene {
     const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const d0 = fromPos.distanceTo(fromTarget);
     let arc: Flight['arc'] = null;
+    if (travel > 2 * Math.max(d0, d) * tanV && LONG_MOVE === 'fade') {
+      this.fadeSwitch(toPos, target.clone());
+      return;
+    }
     if (travel > 2 * Math.max(d0, d) * tanV) {
       // Work in visible ground height (w), which is proportional to the camera distance.
       const toWidth = 2 * tanV;
@@ -1224,6 +1240,46 @@ export class CityScene {
     const time = duration;
     const curve = ease ?? (duration > 1 ? easeInOutCubic : easeOutCubic);
     this.flight = { fromPos, toPos, fromTarget, toTarget: target.clone(), t: 0, duration: time, ease: curve, arc };
+  }
+
+  /** Fade the map out, move the camera, then fade back in once the new view is drawn. */
+  private fadeSwitch(toPos: THREE.Vector3, target: THREE.Vector3) {
+    this.flight = null;
+    const stage = this.canvas.parentElement;
+    const jump = () => {
+      this.camera.position.copy(toPos);
+      this.controls.target.copy(target);
+      this.controls.update();
+      this.needsRender = true;
+    };
+    if (!stage) return jump();
+    // Fade through the ground colour: Papercut's valley floor (not its dark sea), else the scene's background.
+    if (this.paper) stage.style.backgroundColor = PAPER_OWNER.ground1;
+    else if (this.scene.background instanceof THREE.Color) stage.style.backgroundColor = `#${this.scene.background.getHexString()}`;
+    stage.classList.add('is-switching');
+    this.fadeTimers.push(
+      window.setTimeout(() => {
+        jump();
+        // Fade back in once the new view is drawn. On a first visit to a city its ground
+        // images are still being painted, so wait for them (3 s at most) rather than show
+        // a blocky map that sharpens a moment later.
+        const until = performance.now() + 3000;
+        const reveal = () => {
+          if (this.paper && this.paper.pending > 0 && performance.now() < until) {
+            this.fadeTimers.push(window.setTimeout(reveal, 50));
+            return;
+          }
+          stage.classList.remove('is-switching');
+        };
+        this.fadeTimers.push(window.setTimeout(reveal, 80));
+      }, FADE_MS),
+    );
+  }
+
+  private cancelFade() {
+    this.fadeTimers.forEach((t) => clearTimeout(t));
+    this.fadeTimers = [];
+    this.canvas.parentElement?.classList.remove('is-switching');
   }
 
   /** For automated tests: the camera's distance, compass direction and tilt. */
@@ -1553,6 +1609,7 @@ export class CityScene {
   }
 
   dispose() {
+    this.cancelFade();
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     this.controls.dispose();

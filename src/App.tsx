@@ -517,13 +517,17 @@ export function App() {
             // Two lines out from the Haram's dot, each ending in a choice (owner, 6 Dec 2026).
             <span ref={setPinEl('haram-callouts')} className="haram-callouts" style={{ visibility: 'hidden' }}>
               <svg className="callout-lines" viewBox="0 0 64 128" aria-hidden="true">
-                <path d="M0 64 L48 8 L64 8 M0 64 L48 120 L64 120" />
+                <path d="M3 61 C 10 30, 22 12, 44 12 M3 67 C 10 98, 22 116, 44 116" />
+                <circle cx="46" cy="12" r="2.25" />
+                <circle cx="46" cy="116" r="2.25" />
               </svg>
               <button type="button" className="callout callout-up" onClick={openUmrah}>
-                <span>Umrah guide</span>
+                <span className="callout-text">Umrah guide</span>
+                <svg className="callout-chev" viewBox="0 0 8 12" aria-hidden="true"><path d="M2 2l4 4-4 4" /></svg>
               </button>
               <button type="button" className="callout callout-down" onClick={exploreMakkah}>
-                <span>Explore Makkah</span>
+                <span className="callout-text">Explore Makkah</span>
+                <svg className="callout-chev" viewBox="0 0 8 12" aria-hidden="true"><path d="M2 2l4 4-4 4" /></svg>
               </button>
             </span>
           )}

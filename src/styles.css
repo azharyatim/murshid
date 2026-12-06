@@ -532,53 +532,80 @@ h1 {
   width: 64px;
   height: 128px;
   overflow: visible;
-  fill: none;
-  stroke: var(--pin-line);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
+/* Hairline curves leaving the dot, each ending in a small bead before its label. */
+.callout-lines path {
+  fill: none;
+  stroke: var(--pin-ink);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.callout-lines circle {
+  fill: var(--accent);
+}
+
+/* The labels: text on the map with a light halo, like the city arrows' names,
+   and a thin gold chevron. The button itself is the 44px touch target. */
 .callout {
   position: absolute;
-  left: 62px;
+  left: 52px;
   height: 44px;
   margin-top: -22px;
-  padding: 0;
+  padding: 0 8px 0 2px;
   border: 0;
   background: none;
   display: flex;
   align-items: center;
+  gap: 5px;
+  color: var(--ink);
   pointer-events: auto;
 }
 
 .callout-up {
-  top: -56px;
+  top: -52px;
 }
 
 .callout-down {
-  top: 56px;
+  top: 52px;
 }
 
-.callout span {
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--sheet);
-  border: 1px solid var(--line);
-  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.14);
-  color: var(--ink);
+.callout-text {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   white-space: nowrap;
+  text-shadow:
+    0 0 2px var(--sheet),
+    0 0 4px var(--sheet),
+    0 0 6px var(--sheet);
+}
+
+.callout-chev {
+  width: 7px;
+  height: 11px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px var(--sheet));
+}
+
+.callout:active .callout-text {
+  color: var(--accent);
 }
 
 .callout:focus-visible {
   outline: none;
 }
 
-.callout:focus-visible span {
+.callout:focus-visible .callout-text {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* City names on the far-out map. Tapping one zooms in to that city. */

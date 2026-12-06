@@ -171,6 +171,9 @@ export interface Pin {
 /** How often, at most, to test whether buildings hide the pins (ms). Raycasting is not free. */
 const OCCLUSION_INTERVAL = 150;
 
+/** How long the map takes to fade out before a long move (and, in CSS, to fade back in). */
+const FADE_MS = 180;
+
 interface Flight {
   fromPos: THREE.Vector3;
   toPos: THREE.Vector3;
@@ -243,6 +246,8 @@ export class CityScene {
   private pins: Pin[] = [];
   private overview: { center: THREE.Vector3; radius: number; box: THREE.Box3 };
   private flight: Flight | null = null;
+  /** A pending fade switch (long moves such as Makkah to Madinah): timers to clear if interrupted. */
+  private fadeTimers: number[] = [];
   private raf = 0;
   private last = 0;
   private needsRender = true;
@@ -1032,7 +1037,18 @@ export class CityScene {
       d * Math.cos(p),
       target.z + d * Math.sin(p) * Math.cos(azimuth),
     );
-    if (!animate || this.reducedMotion) {
+    // Long moves, such as Makkah to Madinah, would sweep hundreds of kilometres past
+    // the camera in a fraction of a second (owner: "making me giddy"). Instead the map
+    // fades out, the camera jumps, and the map fades back in. Shorter moves, like zooming
+    // in on a pin, still glide. Reduced motion: no fade, just the jump.
+    const travel = this.controls.target.distanceTo(target);
+    const long = travel > 3 * Math.max(this.distance(), d);
+    if (animate && !this.reducedMotion && long) {
+      this.fadeSwitch(toPos, target.clone());
+      return;
+    }
+    this.cancelFade();
+    if (!animate || this.reducedMotion || long) {
       this.flight = null;
       this.camera.position.copy(toPos);
       this.controls.target.copy(target);
@@ -1047,6 +1063,37 @@ export class CityScene {
       toTarget: target.clone(),
       t: 0,
     };
+  }
+
+  /** Fade the map out, move the camera, then fade back in once the new view is drawn. */
+  private fadeSwitch(toPos: THREE.Vector3, target: THREE.Vector3) {
+    this.cancelFade();
+    this.flight = null;
+    const stage = this.canvas.parentElement;
+    const jump = () => {
+      this.camera.position.copy(toPos);
+      this.controls.target.copy(target);
+      this.controls.update();
+      this.needsRender = true;
+    };
+    if (!stage) return jump();
+    // Fade through the ground colour: Papercut's valley floor (not its dark sea), else the scene's background.
+    if (this.paper) stage.style.backgroundColor = PAPER_OWNER.ground1;
+    else if (this.scene.background instanceof THREE.Color) stage.style.backgroundColor = `#${this.scene.background.getHexString()}`;
+    stage.classList.add('is-switching');
+    this.fadeTimers.push(
+      window.setTimeout(() => {
+        jump();
+        // Two frames later the new view has been drawn; then fade it in.
+        this.fadeTimers.push(window.setTimeout(() => stage.classList.remove('is-switching'), 50));
+      }, FADE_MS),
+    );
+  }
+
+  private cancelFade() {
+    this.fadeTimers.forEach((t) => clearTimeout(t));
+    this.fadeTimers = [];
+    this.canvas.parentElement?.classList.remove('is-switching');
   }
 
   /** For automated tests: the camera's distance, compass direction and tilt. */
@@ -1265,6 +1312,7 @@ export class CityScene {
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    this.cancelFade();
     this.resizeObserver.disconnect();
     this.controls.dispose();
     this.scene.traverse((o) => {

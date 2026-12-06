@@ -527,9 +527,9 @@ h1 {
 
 .callout-lines {
   position: absolute;
-  left: 0;
+  left: -64px;
   top: -64px;
-  width: 64px;
+  width: 128px;
   height: 128px;
   overflow: visible;
 }
@@ -570,6 +570,9 @@ h1 {
 
 .callout-down {
   top: 52px;
+  left: auto;
+  right: 52px;
+  padding: 0 2px 0 8px;
 }
 
 .callout-text {

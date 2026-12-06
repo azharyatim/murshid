@@ -516,10 +516,11 @@ export function App() {
           {PAPER && showRegion && (
             // Two lines out from the Haram's dot, each ending in a choice (owner, 6 Dec 2026).
             <span ref={setPinEl('haram-callouts')} className="haram-callouts" style={{ visibility: 'hidden' }}>
-              <svg className="callout-lines" viewBox="0 0 64 128" aria-hidden="true">
-                <path d="M3 61 C 10 30, 22 12, 44 12 M3 67 C 10 98, 22 116, 44 116" />
+              {/* Umrah guide up and to the right; Explore Makkah down and to the left (owner, 6 Dec 2026). */}
+              <svg className="callout-lines" viewBox="-64 0 128 128" aria-hidden="true">
+                <path d="M3 61 C 10 30, 22 12, 44 12 M-3 67 C -10 98, -22 116, -44 116" />
                 <circle cx="46" cy="12" r="2.25" />
-                <circle cx="46" cy="116" r="2.25" />
+                <circle cx="-46" cy="116" r="2.25" />
               </svg>
               <button type="button" className="callout callout-up" onClick={openUmrah}>
                 <span className="callout-text">Umrah guide</span>

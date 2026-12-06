@@ -93,23 +93,6 @@ button:focus-visible {
   pointer-events: none;
 }
 
-/* Long moves (Makkah to Madinah) fade the map out and back in instead of flying.
-   The stage's background is set to the map's own colour while this runs. */
-.stage canvas,
-.stage .pins {
-  transition: opacity 180ms ease;
-}
-.stage.is-switching canvas,
-.stage.is-switching .pins {
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .stage canvas,
-  .stage .pins {
-    transition: none;
-  }
-}
-
 /* Each pin is a 44px tap target whose bottom centre is the map point.
    The badge sits at the top with a short stem down to the point. */
 .pin,

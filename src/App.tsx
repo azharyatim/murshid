@@ -173,6 +173,15 @@ export function App() {
   // The bottom sheet starts collapsed and stays collapsed (owner, 20 Nov 2026): choosing a
   // step or a place only updates its bar; only tapping the bar opens it.
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Papercut: the sheet is hidden until "Umrah guide" (or a place) is chosen (owner, 6 Dec 2026).
+  const [sheetShown, setSheetShown] = useState(!PAPER);
+  /** Show or hide the sheet, then run a camera move once the map has taken its new height,
+   * so the move frames the view for the map's final size. */
+  const withSheet = (shown: boolean, move?: () => void) => {
+    setSheetShown(shown || !PAPER);
+    if (!shown) setSheetOpen(false);
+    if (move) requestAnimationFrame(() => requestAnimationFrame(move));
+  };
   // The miqat view (from the "At the miqat" chip): the five miqats on the region map.
   const [miqatMode, setMiqatMode] = useState(false);
   const [tilted, setTilted] = useState(false);
@@ -249,6 +258,9 @@ export function App() {
         const range =
           p.id === 'badr' || p.kind === 'miqat' ? {} : { maxDist: CITY_VIEW, ...(p.id === 'haram' ? { minDist: STREET_VIEW } : {}) };
         pins.push({ el: pinEls.current.get(`site-${p.id}`)!, pos: sitePos(p), ...range });
+        // The two callout lines from the Haram's dot (owner, 6 Dec 2026) share its range.
+        const callouts = pinEls.current.get('haram-callouts');
+        if (p.id === 'haram' && callouts) pins.push({ el: callouts, pos: sitePos(p), ...range });
       });
       CITY_LABELS.forEach((c) => {
         const p = SITES.find((s) => s.id === c.placeId)!;
@@ -307,22 +319,33 @@ export function App() {
    * (Makkah is the opening view, as the reset button). */
   const goCity = (target: 0 | 1) => {
     const here = paperStage ? paperStage.cityDistance <= CITY_VIEW && paperStage.nearest === target : false;
-    sceneRef.current?.cityView(target, true, here ? CITY_FLIGHT_SECONDS : betweenCitiesSeconds());
-    setSheetOpen(false);
+    withSheet(false, () => sceneRef.current?.cityView(target, true, here ? CITY_FLIGHT_SECONDS : betweenCitiesSeconds()));
     setTilted(false);
   };
 
-  /** Umrah icon: the Masjid al-Haram view, where the step pins are, with the sheet's bar
-   * showing the seven steps. The sheet stays closed (owner, 20 Nov 2026). */
+  /** Umrah icon and the "Umrah guide" callout: the Masjid al-Haram view, where the step
+   * pins are, with the sheet's bar showing the seven steps. The sheet appears (owner,
+   * 6 Dec 2026) but stays closed (owner, 20 Nov 2026). */
   const openUmrah = () => {
     setSelected(null);
     setPlaceId(null);
     setMiqatMode(false);
-    haramView();
+    withSheet(true, haramView);
+    setTilted(true);
+  };
+
+  /** "Explore Makkah" callout: the same Masjid al-Haram view, without the sheet. */
+  const exploreMakkah = () => {
+    setSelected(null);
+    setPlaceId(null);
+    setMiqatMode(false);
+    withSheet(false, haramView);
     setTilted(true);
   };
 
   const choosePlace = (p: Place) => {
+    // A place's details live in the sheet, so its bar appears (still closed).
+    if (!sheetShown) return withSheet(true, () => choosePlace(p));
     setSelected(null);
     if (p.kind !== 'miqat') setMiqatMode(false);
     setPlaceId(p.id);
@@ -479,7 +502,7 @@ export function App() {
                 key={p.id}
                 ref={setPinEl(`site-${p.id}`)}
                 type="button"
-                className={`spot${p.kind === 'miqat' ? ' is-miqat' : ''}${placeId === p.id ? ' is-on' : ''}`}
+                className={`spot${p.kind === 'miqat' ? ' is-miqat' : ''}${p.id === 'haram' && PAPER ? ' is-haram' : ''}${placeId === p.id ? ' is-on' : ''}`}
                 aria-label={p.name}
                 aria-pressed={placeId === p.id}
                 onClick={() => choosePlace(p)}
@@ -490,6 +513,20 @@ export function App() {
                 </span>
               </button>
             ))}
+          {PAPER && showRegion && (
+            // Two lines out from the Haram's dot, each ending in a choice (owner, 6 Dec 2026).
+            <span ref={setPinEl('haram-callouts')} className="haram-callouts" style={{ visibility: 'hidden' }}>
+              <svg className="callout-lines" viewBox="0 0 64 128" aria-hidden="true">
+                <path d="M0 64 L48 8 L64 8 M0 64 L48 120 L64 120" />
+              </svg>
+              <button type="button" className="callout callout-up" onClick={openUmrah}>
+                <span>Umrah guide</span>
+              </button>
+              <button type="button" className="callout callout-down" onClick={exploreMakkah}>
+                <span>Explore Makkah</span>
+              </button>
+            </span>
+          )}
           {MAP_STEPS.map((s) => (
             <button
               key={s.n}
@@ -533,10 +570,12 @@ export function App() {
             onClick={() => {
               // The same slow flight as the city arrows (owner, 20 Nov 2026).
               // From Madinah this is a flight between the cities, timed like the arrows.
-              if (PAPER) sceneRef.current?.cityView(0, true, paperStage?.nearest === 1 ? betweenCitiesSeconds() : CITY_FLIGHT_SECONDS);
-              else sceneRef.current?.showAll();
+              const fromMadinah = paperStage?.nearest === 1;
+              withSheet(false, () => {
+                if (PAPER) sceneRef.current?.cityView(0, true, fromMadinah ? betweenCitiesSeconds() : CITY_FLIGHT_SECONDS);
+                else sceneRef.current?.showAll();
+              });
               setTilted(false);
-              setSheetOpen(false);
             }}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.3-5.2M19 4v4h-4" /></svg>
@@ -593,8 +632,7 @@ export function App() {
               style={{ visibility: 'hidden' }}
               onClick={() => {
                 // A slower, eased flight between the cities (owner, 20 Nov 2026).
-                sceneRef.current?.cityView(a.city, true, betweenCitiesSeconds());
-                setSheetOpen(false);
+                withSheet(false, () => sceneRef.current?.cityView(a.city, true, betweenCitiesSeconds()));
                 setTilted(false);
               }}
             >
@@ -635,7 +673,7 @@ export function App() {
         </p>
       </div>
 
-      <main className={`sheet${sheetOpen ? '' : ' is-collapsed'}`}>
+      <main className={`sheet${sheetOpen ? '' : ' is-collapsed'}`} hidden={!sheetShown}>
         <button
           type="button"
           className="sheet-toggle"
@@ -656,6 +694,11 @@ export function App() {
             </span>
           )}
         </button>
+        {PAPER && (
+          <button type="button" className="sheet-close" aria-label="Hide the guide" onClick={() => withSheet(false)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        )}
         <div className="sheet-inner" id="sheet-body" hidden={!sheetOpen}>
           <div className="sheet-head">
             <div>

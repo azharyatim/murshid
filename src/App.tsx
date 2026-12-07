@@ -256,7 +256,7 @@ export function App() {
         // The Haram's own pin gives way to the step pins up close.
         // Miqats show at any distance, but only in the miqat view (see .miqat-mode in styles.css).
         const range =
-          p.id === 'badr' || p.kind === 'miqat' ? {} : { maxDist: CITY_VIEW, ...(p.id === 'haram' ? { minDist: STREET_VIEW } : {}) };
+          p.id === 'badr' || p.kind === 'miqat' ? {} : { maxDist: p.showWithin ?? CITY_VIEW, ...(p.id === 'haram' ? { minDist: STREET_VIEW } : {}) };
         pins.push({ el: pinEls.current.get(`site-${p.id}`)!, pos: sitePos(p), ...range });
         // The two callout lines from the Haram's dot (owner, 6 Dec 2026) share its range.
         const callouts = pinEls.current.get('haram-callouts');

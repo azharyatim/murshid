@@ -214,6 +214,10 @@ Adopted from branch `claude/hopeful-heisenberg-a1p880` (not merged; reference co
 - **Middle ring (owner, 20 Nov 2026):** each city also has a 32 km ground patch with 62.5 m cells (`terrain-makkah-mid.png`, `terrain-madinah-mid.png`, about 110 KB together), fading in from 170 to 70 km, under the sharp 8 km patch. Views of about 10 to 40 km are now crisp; the hand-over to the region map shows as a soft blend around 70 to 120 km.
 - **Known limits:** the region ground is 145 m per cell, so beyond the middle ring (more than about 16 km from a city) it still looks stepped; frame rate not measured on a real phone.
 
+## Places, group 2 (7 Dec 2026)
+
+Eight more places from the owner's starred list are on the map: Jabal Thawr, Arafah, Jabal al-Rahmah, Muzdalifah, Mina, Masjid Aisha at al-Tan'im, Masjid al-Ghamamah and Jabal al-Rumah. Positions come from the owner's Overpass Turbo export (query in the project files, `osm-queries/places-group2.overpassql`); sources are listed per place in `docs/places-draft.md`. Jabal al-Rahmah only appears within 20 km (`showWithin`), because it sits under 1 km from the Arafah pin. Tan'im states only the narrated event, no ruling on ihram there. The date farm is not added yet: the owner is choosing which farm.
+
 ## Later feature ideas from the owner (not scheduled)
 
 - **Hotels.** Colour hotels differently, and let a pilgrim find their own hotel and see the walking route to the Haram. In the current export 158 of 413 outlines are tagged as hotels (127 named); unmarked buildings may be hotels too, so this must be labelled as incomplete.

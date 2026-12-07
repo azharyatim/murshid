@@ -27,6 +27,9 @@ export interface Place {
   /** What the pin marks, when that is not obvious. */
   pinNote?: string;
   sources: Source[];
+  /** Show the pin only when the camera is closer than this (metres), for a place that sits
+   *  so close to another that their labels would overlap further out. */
+  showWithin?: number;
   /** Miqats are shown differently: with the region map and the miqat chip. */
   kind?: 'miqat';
   /** For a miqat: only what its sources say (who it is for). No rulings. */
@@ -100,6 +103,121 @@ export const PLACES: Place[] = [
     sources: [{ label: 'Quran 3:123', url: 'https://quran.com/3:123' }],
   },
   // Al-Baqi' is approved but its outline was not in the downloads; added once it is.
+
+  // ---- Group 2 (owner approved 6 Dec 2026): the rest of the owner's starred places.
+  // Positions: the owner's Overpass export of 7 Dec 2026. Sources checked 6 Dec 2026.
+  {
+    id: 'thawr',
+    name: 'Jabal Thawr (Jabal Tsur)',
+    short: 'Jabal Thawr',
+    city: 'Makkah',
+    lat: 21.37703,
+    lon: 39.84987,
+    osm: 'node/1236462352 (peak, wikidata Q4116104); the cave is node/4394613601',
+    pinNote: 'The pin marks the peak; the cave is just beside it.',
+    sources: [
+      { label: 'Quran 9:40 (the cave; the mountain is not named)', url: 'https://quran.com/9:40' },
+      hadith('Sahih al-Bukhari 3921 ("the Cave at the mountain of Thaur")', 3921),
+    ],
+  },
+  {
+    id: 'arafah',
+    name: 'Arafah (Arafat)',
+    short: 'Arafah',
+    city: 'Makkah',
+    lat: 21.35626,
+    lon: 39.97663,
+    osm: 'way/1377422823 (the Arafat area, wikidata Q16912386), centre of the outline',
+    pinNote: 'Arafah is a wide plain; the pin marks the middle of its mapped outline.',
+    sources: [
+      { label: 'Quran 2:198', url: 'https://quran.com/2:198' },
+      hadith("Jami' al-Tirmidhi 3059", 28839),
+      hadith('Sahih Muslim 2835', 10112),
+    ],
+  },
+  {
+    id: 'rahmah',
+    name: 'Jabal al-Rahmah (Jabal Rahmah)',
+    short: 'Jabal al-Rahmah',
+    city: 'Makkah',
+    lat: 21.3548,
+    lon: 39.9841,
+    osm: 'node/1236463804 (peak, wikidata Q216894)',
+    // Under 1 km from the Arafah pin: shown once zoomed in, so the two labels don't overlap.
+    showWithin: 20_000,
+    pinNote: 'The pin marks the top of the hill, on the east side of Arafah. No hadith in the Hadith tool names this hill.',
+    sources: [{ label: 'Saudipedia: Jabal al-Rahmah (location and height)', url: 'https://saudipedia.com/en/jabal-al-rahmah' }],
+  },
+  {
+    id: 'muzdalifah',
+    name: 'Muzdalifah',
+    short: 'Muzdalifah',
+    city: 'Makkah',
+    lat: 21.38635,
+    lon: 39.91515,
+    osm: "node/4543956102 (place, wikidata Q1788735); Masjid al-Mash'ar al-Haram is way/457318293",
+    pinNote: "The pin marks Muzdalifah as named on the map; Masjid al-Mash'ar al-Haram is about 300 m west of it.",
+    sources: [
+      { label: 'Quran 2:198', url: 'https://quran.com/2:198' },
+      hadith('Sahih Muslim 2835', 10112),
+      hadith('Sunan Abi Dawud 1908', 22412),
+    ],
+  },
+  {
+    id: 'mina',
+    name: 'Mina',
+    short: 'Mina',
+    city: 'Makkah',
+    lat: 21.41536,
+    lon: 39.89251,
+    osm: 'node/7758270150 (place, wikidata Q753276)',
+    pinNote: 'Mina is a valley of tents; the pin marks it as named on the map.',
+    sources: [hadith('Sahih Muslim 2835', 10112), hadith('Sunan Abi Dawud 1908', 22412)],
+  },
+  {
+    id: 'tanim',
+    name: "Masjid Aisha at al-Tan'im (Taneem)",
+    short: 'Masjid Aisha',
+    city: 'Makkah',
+    lat: 21.46771,
+    lon: 39.80137,
+    osm: 'way/431611519 (the mosque, centre of the outline)',
+    pinNote: "The pin marks Masjid Aisha. The sources tell how the Prophet \u{FDFA} sent Aisha to al-Tan'im for Umrah; the rulings on starting ihram there are not covered yet.",
+    sources: [hadith('Sahih al-Bukhari 1464', 1464), hadith('Sahih Muslim 2819', 10096)],
+  },
+  {
+    id: 'ghamamah',
+    name: 'Masjid al-Ghamamah (Masjid Ghamamah)',
+    short: 'Masjid al-Ghamamah',
+    city: 'Madinah',
+    lat: 24.46581,
+    lon: 39.60696,
+    osm: 'way/369055309 (the mosque, wikidata Q12242769)',
+    pinNote: 'The pin marks the mosque. Its history comes from the two sites below; the hadith tells of the prayer for rain at the Musalla but does not name the mosque.',
+    sources: [
+      { label: 'Visit Madinah: Al-Ghamamah Mosque', url: 'https://visitmadinahsa.com/en/Details/1' },
+      {
+        label: 'Arab News: Al-Ghamama Mosque',
+        url: 'https://www.arabnews.com/saudi-arabia/theplace-al-ghamama-mosque-in-madinah-where-prophet-muhammad-offered-eid-and-rain-prayers-2092161',
+      },
+      hadith('Sahih al-Bukhari 984 (the Musalla)', 984),
+    ],
+  },
+  {
+    id: 'rumah',
+    name: 'Jabal al-Rumah (Jabal Al-Rumah)',
+    short: 'Jabal al-Rumah',
+    city: 'Madinah',
+    lat: 24.50228,
+    lon: 39.61214,
+    osm: 'node/4548415100 (peak); the battlefield is way/987754464',
+    pinNote: "The archers' hill at Uhud, also called Jabal 'Aynayn. The hadith tell of the archers but do not name the hill; the name comes from Saudipedia.",
+    sources: [
+      hadith('Sahih al-Bukhari 3874 (the archers)', 3874),
+      hadith('Sunan Abi Dawud 2663 (the archers)', 23167),
+      { label: "Saudipedia: Jabal al-Rumah (Jabal 'Aynayn)", url: 'https://saudipedia.com/جبل-الرماة' },
+    ],
+  },
 
   // ---- Miqats (owner approved 18 Nov 2026). Positions: the "Miqat" monuments in
   // OpenStreetMap (export of 18 Nov 2026), each with a Wikidata link. Notes say only

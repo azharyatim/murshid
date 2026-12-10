@@ -222,13 +222,14 @@ Eight more places from the owner's starred list are on the map: Jabal Thawr, Ara
 
 Every place except the miqats has a short `description` in `src/data/places.ts`, written only from that place's listed sources (re-fetched 10 Dec 2026), and shown in the place panel above the pin note. A review copy is in the project files at `murshid/place-descriptions.md`. Quotes use the hadith tool's English and the Abdel Haleem Quran translation. No rewards or rulings beyond what the sources say.
 
-## 3D mountain trial (10 Dec 2026, owner chose "try both, then choose")
+## Smooth map and 3D mountains (10 Dec 2026, owner's choice)
 
-Jabal Uhud rises in 3D in two trial looks, switched by a TEMPORARY Flat / Terraces / Smooth control at the bottom left (`.mountain-trial` in App.tsx; remove once the owner chooses). Terraces is on by default for the trial.
+After a Terraces vs Smooth trial on Jabal Uhud, the owner said: "I like the smooth one, but it's blur. Can we change the entire map from paper cut to the smooth one?" So:
 
-- Data: `node scripts/bake-mountain.mjs uhud` bakes Copernicus GLO-30 (reachable from cloud sessions, unlike OpenStreetMap) into `public/data/mountain-uhud.png` (20 m cells, 3 m steps above a local valley floor) and `public/data/mountains.json`. Real heights, no exaggeration; Uhud rises about 417 m above the plain.
-- Terraces: one card layer per 30 m, outlines traced with marching squares, lit by the scene. Smooth: 40 m surface, colours blended through the paper bands, hill shading baked in from the north-west. Code: `src/scene/mountains.ts`, `setMountainLook` in CityScene.
-- Shown within 45 km of the mountain. Pins on it point at its surface. Not measured on a phone yet. Jabal al-Nur, Thawr and the others follow once the owner picks a look.
+- **Ground**: every height is painted as smooth slopes, colours blended through the paper bands, hill shading from the north-west (`paintSmooth` in `src/scene/papercut.ts`). Around both cities it uses finer 16-bit height files from `node scripts/bake-smooth.mjs` (`public/data/smooth-*.png`, `smooth-meta.json`); the wide region still uses the 8-bit region file. `?ground=paper` brings back the old paper layers for comparison.
+- **3D mountains**: Jabal Uhud, Jabal al-Nur, Jabal Thawr and Jabal al-Rahmah rise in 3D (`node scripts/bake-mountain.mjs uhud|nur|thawr|rahmah`; quarter-metre heights above a local valley floor, real, no exaggeration). Shown within 45 km. Terraces were dropped and the trial switch removed. `?mountains=off` hides them.
+- **Why close-ups can look soft**: the heights are Copernicus 30 m data. Closer than about 3 km across the screen they get stretched and look soft, so jumping to a mountain frames it whole (`focusDistance` in App.tsx). Sharper close-ups would need finer elevation data, which we don't have.
+- Jabal al-Rahmah is only about 80 m high above the plain, so it shows as a low bump.
 
 ## Later feature ideas from the owner (not scheduled)
 

@@ -1,0 +1,14 @@
+{
+ "source": "Copernicus DEM GLO-30 (ESA / DLR / Airbus). Contains modified Copernicus data.",
+ "uhud": {
+  "x": -9738.309290683292,
+  "z": -173822.32799999992,
+  "halfX": 7000,
+  "halfZ": 4000,
+  "nx": 700,
+  "nz": 400,
+  "metresPerStep": 3,
+  "peakRelief": 417,
+  "baked": "2026-12-10T12:08:32.968Z"
+ }
+}

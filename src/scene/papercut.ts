@@ -37,7 +37,7 @@ export const PAPER_PLACEHOLDER = {
 };
 
 export const PAPER_LAYERS = 12;
-const BAND_COLOURS: string[] = [
+export const BAND_COLOURS: string[] = [
   ...Array(4).fill(PAPER_PLACEHOLDER.water),
   PAPER_OWNER.ground1,
   PAPER_OWNER.ground2,

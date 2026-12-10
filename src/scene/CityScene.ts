@@ -33,6 +33,7 @@ import {
   worldRect,
   type TerrainGrid,
 } from './papercut';
+import { lookHeight, mountainMesh, reliefAt, type MountainLook, type MountainMeta } from './mountains';
 
 /**
  * 'plain' is the flat placeholder grid with simple lighting.
@@ -286,6 +287,10 @@ export class CityScene {
   private nodeMesh: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   private pins: Pin[] = [];
+  // 3D mountain trial (owner, 10 Dec 2026): see src/scene/mountains.ts.
+  private mountainLook: MountainLook = 'off';
+  private mountains: { meta: MountainMeta; bytes: Uint8Array; group: THREE.Group; centre: THREE.Vector3; meshes: Partial<Record<MountainLook, THREE.Mesh>> }[] = [];
+  private mountainsLoad: Promise<void> | null = null;
   private overview: { center: THREE.Vector3; radius: number; box: THREE.Box3 };
   private flight: Flight | null = null;
   /** A pending fade switch (long moves such as Makkah to Madinah): timers to clear if interrupted. */
@@ -819,6 +824,14 @@ export class CityScene {
       if (i === nearest) p.foot = f;
     });
     p.nearest = nearest;
+    // Mountains (trial): shown within 45 km, where they are big enough to read.
+    for (const m of this.mountains) {
+      const show = this.mountainLook !== 'off' && cam.distanceTo(m.centre) < 45_000;
+      if (m.group.visible !== show) {
+        m.group.visible = show;
+        this.needsRender = true;
+      }
+    }
     const gn = smoothstep(S.growStart, S.growEnd, d[nearest]);
     const now = performance.now();
     if (this.onPaperStage && now - p.lastReport > 250) {
@@ -1151,6 +1164,54 @@ export class CityScene {
     this.needsRender = true;
   }
 
+  /** Shows the mountains in one of the trial looks, or hides them ('off'). */
+  async setMountainLook(look: MountainLook) {
+    this.mountainLook = look;
+    if (look !== 'off') {
+      this.mountainsLoad ??= this.loadMountains();
+      await this.mountainsLoad;
+    }
+    if (this.mountainLook !== look) return; // changed again while loading
+    for (const m of this.mountains) {
+      if (look !== 'off' && !m.meshes[look]) {
+        const mesh = mountainMesh(m.bytes, m.meta, look);
+        m.meshes[look] = mesh;
+        m.group.add(mesh);
+      }
+      for (const [k, mesh] of Object.entries(m.meshes)) mesh!.visible = k === look;
+    }
+    if (this.pins.length) this.setPins(this.pins);
+    this.needsRender = true;
+  }
+
+  private async loadMountains() {
+    const url = (f: string) => `${import.meta.env.BASE_URL}data/${f}`;
+    try {
+      const all = await fetch(url('mountains.json')).then((r) => r.json());
+      for (const [name, meta] of Object.entries(all)) {
+        if (typeof meta !== 'object' || !meta) continue;
+        const m = meta as MountainMeta;
+        const bytes = await loadTerrain(url(`mountain-${name}.png`));
+        const group = new THREE.Group();
+        group.visible = false;
+        this.scene.add(group);
+        // Lifted with the other map layers, just above the ground patches.
+        this.flatLayers.push({ obj: group, level: 3.5 });
+        this.mountains.push({ meta: m, bytes, group, centre: new THREE.Vector3(m.x, 0, m.z), meshes: {} });
+      }
+    } catch (e) {
+      console.error('Could not load the mountains', e);
+    }
+  }
+
+  /** Height of the mountain shown at a scene position (0 where there is none, or when they are off). */
+  private mountainTop(x: number, z: number) {
+    if (this.mountainLook === 'off') return 0;
+    let h = 0;
+    for (const m of this.mountains) h = Math.max(h, lookHeight(this.mountainLook, reliefAt(m.bytes, m.meta, x, z)));
+    return h;
+  }
+
   setPins(pins: Pin[]) {
     // Point each pin just above the top of whatever stands at its position
     // (Papercut: measured with the buildings at full height).
@@ -1165,7 +1226,7 @@ export class CityScene {
       this.raycaster.set(this.tmp.set(pin.pos[0], 3000, pin.pos[1]), new THREE.Vector3(0, -1, 0));
       this.raycaster.far = Infinity;
       const top = this.raycaster.intersectObjects(this.occluders, false)[0]?.point.y ?? 0;
-      pin.y = Math.max(26, top + 3);
+      pin.y = Math.max(26, top + 3, this.mountainTop(pin.pos[0], pin.pos[1]) + 20);
     }
     grows.forEach((g, i) => {
       g.scale.y = saved[i][0];

@@ -14,6 +14,7 @@ import {
 } from './themes';
 import { PAPER_OWNER, PAPER_STAGES } from './scene/papercut';
 import { MARWA, SAFA, STEPS } from './data/steps';
+import type { MountainLook } from './scene/mountains';
 import { MIQATS, MOSQUES, PLACES as SITES, type Place } from './data/places';
 import { loadCity, loadRegion, type CityData, type RegionData } from './scene/realCity';
 import { distanceMetres, regionXZ } from './scene/projection';
@@ -189,6 +190,9 @@ export function App() {
   const legendRef = useRef<HTMLDivElement>(null);
   // Papercut: the colour key is closed by default (owner's choice) and opened with its button.
   const [keyOpen, setKeyOpen] = useState(false);
+  // TEMPORARY: 3D mountain trial switch (owner, 10 Dec 2026: compare both looks on Jabal Uhud).
+  const [mountainLook, setMountainLook] = useState<MountainLook>('terraces');
+
   const [paperStage, setPaperStage] = useState<PaperStage | null>(null);
   const sceneRef = useRef<CityScene | null>(null);
   const pinEls = useRef(new Map<string, HTMLElement>());
@@ -196,6 +200,9 @@ export function App() {
   const makkahArrowRef = useRef<HTMLButtonElement>(null);
   // The loading screen stays until the opening view's map has been drawn.
   const [mapReady, setMapReady] = useState(false);
+  useEffect(() => {
+    if (PAPER) void sceneRef.current?.setMountainLook(mountainLook);
+  }, [mountainLook, mapReady]);
   const readyRef = useRef(false);
 
   const [city, setCity] = useState<CityData | null>(null);
@@ -610,6 +617,14 @@ export function App() {
             <button type="button" className="paper-key-btn" aria-expanded={keyOpen} aria-controls="paper-legend" onClick={() => setKeyOpen((o) => !o)}>
               {keyOpen ? 'Hide key' : 'Key'}
             </button>
+          </div>
+          {/* TEMPORARY: 3D mountain trial (Jabal Uhud). Remove once the owner has chosen. */}
+          <div className="mountain-trial" role="group" aria-label="Mountain look (trial)">
+            {(['off', 'terraces', 'smooth'] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={mountainLook === m} onClick={() => setMountainLook(m)}>
+                {m === 'off' ? 'Flat' : m === 'terraces' ? 'Terraces' : 'Smooth'}
+              </button>
+            ))}
           </div>
           {paperStage && (
             // TEMPORARY, for the owner's reference while tuning: zoom distance, stage and frame rate.

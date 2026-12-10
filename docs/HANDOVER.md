@@ -222,6 +222,14 @@ Eight more places from the owner's starred list are on the map: Jabal Thawr, Ara
 
 Every place except the miqats has a short `description` in `src/data/places.ts`, written only from that place's listed sources (re-fetched 10 Dec 2026), and shown in the place panel above the pin note. A review copy is in the project files at `murshid/place-descriptions.md`. Quotes use the hadith tool's English and the Abdel Haleem Quran translation. No rewards or rulings beyond what the sources say.
 
+## 3D mountain trial (10 Dec 2026, owner chose "try both, then choose")
+
+Jabal Uhud rises in 3D in two trial looks, switched by a TEMPORARY Flat / Terraces / Smooth control at the bottom left (`.mountain-trial` in App.tsx; remove once the owner chooses). Terraces is on by default for the trial.
+
+- Data: `node scripts/bake-mountain.mjs uhud` bakes Copernicus GLO-30 (reachable from cloud sessions, unlike OpenStreetMap) into `public/data/mountain-uhud.png` (20 m cells, 3 m steps above a local valley floor) and `public/data/mountains.json`. Real heights, no exaggeration; Uhud rises about 417 m above the plain.
+- Terraces: one card layer per 30 m, outlines traced with marching squares, lit by the scene. Smooth: 40 m surface, colours blended through the paper bands, hill shading baked in from the north-west. Code: `src/scene/mountains.ts`, `setMountainLook` in CityScene.
+- Shown within 45 km of the mountain. Pins on it point at its surface. Not measured on a phone yet. Jabal al-Nur, Thawr and the others follow once the owner picks a look.
+
 ## Later feature ideas from the owner (not scheduled)
 
 - **Hotels.** Colour hotels differently, and let a pilgrim find their own hotel and see the walking route to the Haram. In the current export 158 of 413 outlines are tagged as hotels (127 named); unmarked buildings may be hotels too, so this must be labelled as incomplete.

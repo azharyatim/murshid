@@ -219,6 +219,19 @@ export const PLACES: Place[] = [
     ],
   },
 
+  {
+    id: 'salman-farm',
+    name: 'Salman al-Farisi date farm (Dates Farm)',
+    short: 'Salman al-Farisi farm',
+    city: 'Madinah',
+    lat: 24.4465897,
+    lon: 39.6315533,
+    osm: 'node/10207889818 (tourism=attraction), from the owner\'s export of 7 Dec 2026; chosen by the owner 10 Dec 2026',
+    pinNote:
+      "A date farm, mapped as a visitor attraction, linked by tradition to the palms planted to free Salman al-Farisi. That story comes from the Visit Madinah site below; no narration of it was found in the Hadith tool. Opening times have not been checked.",
+    sources: [{ label: 'Visit Madinah: Al-Foqair Well (the story of Salman and the palms)', url: 'https://visitmadinahsa.com/sa-en/destinations/Al-Foqair-Well' }],
+  },
+
   // ---- Miqats (owner approved 18 Nov 2026). Positions: the "Miqat" monuments in
   // OpenStreetMap (export of 18 Nov 2026), each with a Wikidata link. Notes say only
   // who each miqat is for, as the cited hadith say. No rulings (stage 2, scholar review).

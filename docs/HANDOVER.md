@@ -216,7 +216,7 @@ Adopted from branch `claude/hopeful-heisenberg-a1p880` (not merged; reference co
 
 ## Places, group 2 (7 Dec 2026)
 
-Eight more places from the owner's starred list are on the map: Jabal Thawr, Arafah, Jabal al-Rahmah, Muzdalifah, Mina, Masjid Aisha at al-Tan'im, Masjid al-Ghamamah and Jabal al-Rumah. Positions come from the owner's Overpass Turbo export (query in the project files, `osm-queries/places-group2.overpassql`); sources are listed per place in `docs/places-draft.md`. Jabal al-Rahmah only appears within 20 km (`showWithin`), because it sits under 1 km from the Arafah pin. Tan'im states only the narrated event, no ruling on ihram there. The date farm is not added yet: the owner is choosing which farm.
+Eight more places from the owner's starred list are on the map: Jabal Thawr, Arafah, Jabal al-Rahmah, Muzdalifah, Mina, Masjid Aisha at al-Tan'im, Masjid al-Ghamamah and Jabal al-Rumah. Positions come from the owner's Overpass Turbo export (query in the project files, `osm-queries/places-group2.overpassql`); sources are listed per place in `docs/places-draft.md`. Jabal al-Rahmah only appears within 20 km (`showWithin`), because it sits under 1 km from the Arafah pin. Tan'im states only the narrated event, no ruling on ihram there. The date farm is the Salman al-Farisi farm (owner's choice, 10 Dec 2026); opening times not checked.
 
 ## Later feature ideas from the owner (not scheduled)
 

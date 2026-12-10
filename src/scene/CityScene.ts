@@ -948,7 +948,8 @@ export class CityScene {
     sy /= n;
     // The arrow's point, kept inside the screen: room for its label (below and to the
     // right), clear of the map buttons (right) and the key and notice (bottom).
-    const box = { left: 28, right: w - 96, top: 40, bottom: h - 140 };
+    // Papercut: below the search box at the top (owner, 10 Dec 2026).
+    const box = { left: 28, right: w - 96, top: this.paper ? 84 : 40, bottom: h - 140 };
     const cx = w / 2;
     const cy = h / 2;
     const k = Math.min(

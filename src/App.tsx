@@ -174,6 +174,10 @@ export function App() {
   // The bottom sheet starts collapsed and stays collapsed (owner, 20 Nov 2026): choosing a
   // step or a place only updates its bar; only tapping the bar opens it.
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Papercut: the place search at the top left (owner, 10 Dec 2026).
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   // Papercut: the sheet is hidden until "Umrah guide" (or a place) is chosen (owner, 6 Dec 2026).
   const [sheetShown, setSheetShown] = useState(!PAPER);
   /** Show or hide the sheet, then run a camera move once the map has taken its new height,
@@ -351,8 +355,13 @@ export function App() {
   };
 
   const choosePlace = (p: Place) => {
-    // A place's details live in the sheet, so its bar appears (still closed).
-    if (!sheetShown) return withSheet(true, () => choosePlace(p));
+    // A place's details live in the sheet, so its bar appears (still closed), and the
+    // camera moves once the map has its new height.
+    if (!sheetShown) return withSheet(true, () => goToPlace(p));
+    goToPlace(p);
+  };
+
+  const goToPlace = (p: Place) => {
     setSelected(null);
     if (p.kind !== 'miqat') setMiqatMode(false);
     setPlaceId(p.id);
@@ -384,6 +393,32 @@ export function App() {
     setTilted(true);
   };
 
+  /** Search: every place on the map, by city, then the miqats. Typing narrows the list
+   * (matching either spelling in the name, case and accents ignored). */
+  const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f'’ʿʾ-]/g, '').toLowerCase();
+  const searchGroups = (() => {
+    const q = fold(query.trim());
+    const hits = SITES.filter((p) => !q || fold(`${p.name} ${p.short}`).includes(q));
+    return [
+      { title: 'Makkah', items: hits.filter((p) => p.kind !== 'miqat' && p.city === 'Makkah') },
+      { title: 'Madinah', items: hits.filter((p) => p.kind !== 'miqat' && p.city === 'Madinah') },
+      { title: 'Miqats', items: hits.filter((p) => p.kind === 'miqat') },
+    ].filter((g) => g.items.length > 0);
+  })();
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery('');
+    searchRef.current?.blur();
+  };
+
+  const pickFromSearch = (p: Place) => {
+    closeSearch();
+    // Miqat pins only show in the miqat view.
+    if (p.kind === 'miqat') setMiqatMode(true);
+    choosePlace(p);
+  };
+
   /** Steps 1 and 2 (from the sheet): and (with the regional map) the five miqats framed. */
   const openMiqats = () => {
     if (!showRegion) return choose(MIQAT_STEPS[0].n);
@@ -406,6 +441,8 @@ export function App() {
   const tapStart = useRef<{ x: number; y: number; t: number; id: number } | null>(null);
   const pointersDown = useRef(0);
   const onMapPointerDown = (e: React.PointerEvent) => {
+    // Touching the map closes the place search.
+    if (searchOpen) closeSearch();
     pointersDown.current += 1;
     tapStart.current = pointersDown.current === 1 ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
   };
@@ -555,7 +592,59 @@ export function App() {
         </div>
 
         {PAPER && (
-          // Owner's request (23 Nov 2026): Madinah, Makkah, Umrah, left edge, centred.
+          <>
+          {/* Search at the top left; Madinah, Makkah, Umrah as round buttons at the top right (owner, 10 Dec 2026). */}
+          <div className={`place-search${searchOpen ? ' is-open' : ''}`} role="search">
+            <label className="place-search-field">
+              <svg className="place-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="M16 16l4 4" />
+              </svg>
+              <span className="sr-only">Search places</span>
+              <input
+                ref={searchRef}
+                type="search"
+                placeholder="Search places"
+                autoComplete="off"
+                value={query}
+                aria-controls="place-search-list"
+                aria-expanded={searchOpen}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') closeSearch();
+                  if (e.key === 'Enter' && searchGroups[0]) pickFromSearch(searchGroups[0].items[0]);
+                }}
+              />
+              {searchOpen && (
+                <button type="button" className="place-search-close" aria-label="Close search" onClick={closeSearch}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                </button>
+              )}
+            </label>
+            {searchOpen && (
+              <div id="place-search-list" className="place-search-list">
+                {searchGroups.length === 0 && <p className="place-search-empty">No place matches “{query.trim()}”.</p>}
+                {searchGroups.map((g) => (
+                  <section key={g.title}>
+                    <h2>{g.title}</h2>
+                    <ul>
+                      {g.items.map((p) => (
+                        <li key={p.id}>
+                          <button type="button" onClick={() => pickFromSearch(p)}>
+                            {p.name}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
           <nav className="side-rail" aria-label="Go to">
             {([
               { name: 'Madinah', target: 1 as const, icon: ICON_MADINAH },
@@ -572,6 +661,7 @@ export function App() {
               {ICON_UMRAH}
             </button>
           </nav>
+          </>
         )}
 
         <div className="map-controls" role="group" aria-label="Map controls">

@@ -210,7 +210,149 @@ export async function paintPaper(
       let a = 255;
       if (fade) {
         const dd = Math.max(Math.abs(px - tw / 2) / (tw / 2), Math.abs(py - th / 2) / (th / 2));
-        a = 255 * (1 - smoothstep(0.78, 0.98, dd));
+        a = 255 * (1 - smoothstep(0.6, 0.98, dd));
+      }
+      d[id * 4 + 3] = a;
+    }
+  });
+  cx.putImageData(img, 0, 0);
+  return cv;
+}
+
+/** Height above the valley floor (m) where each paper band starts (from scripts/bake-terrain.mjs). */
+const RELIEF_EDGES = [0, 120, 200, 300, 420, 560, 740, 980];
+const BAND_RGB = BAND_COLOURS.map(hex);
+
+/** Two passes of a box blur of radius r (running sums, so its cost does not grow with r). */
+function blur(src: Float32Array, w: number, h: number, r: number) {
+  let a = src;
+  for (let pass = 0; pass < 2; pass++) {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) {
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += a[j * w + Math.min(w - 1, Math.max(0, i))];
+      for (let i = 0; i < w; i++) {
+        tmp[j * w + i] = sum / (2 * r + 1);
+        sum += a[j * w + Math.min(w - 1, i + r + 1)] - a[j * w + Math.max(0, i - r)];
+      }
+    }
+    for (let i = 0; i < w; i++) {
+      let sum = 0;
+      for (let j = -r; j <= r; j++) sum += tmp[Math.min(h - 1, Math.max(0, j)) * w + i];
+      for (let j = 0; j < h; j++) {
+        out[j * w + i] = sum / (2 * r + 1);
+        sum += tmp[Math.min(h - 1, j + r + 1) * w + i] - tmp[Math.max(0, j - r) * w + i];
+      }
+    }
+    a = out;
+  }
+  return a;
+}
+
+/** Turns a stored paper height (0..255) back into metres above the valley floor; -1 for water. */
+export function reliefOf(t255: number) {
+  const v = (t255 / 255) * PAPER_LAYERS;
+  const b = Math.floor(v);
+  if (b < 4) return -1;
+  const i = Math.min(RELIEF_EDGES.length - 1, b - 4);
+  const lo = RELIEF_EDGES[i];
+  const hi = RELIEF_EDGES[i + 1] ?? lo + 400;
+  const u = Math.min(1, (v - b) / 0.98);
+  return lo + u * (hi - lo);
+}
+
+/**
+ * The smooth look (owner, 10 Dec 2026: "change the entire map from paper cut to the smooth one").
+ * Same real heights as the paper map, but instead of flat stacked layers each pixel gets a colour
+ * that runs smoothly through the paper palette by height, and hill shading lit from the north-west
+ * (the direction of the paper's own card shadows). Flat ground keeps its exact colour.
+ */
+export async function paintSmooth(
+  R: Float32Array,
+  grid: TerrainGrid,
+  world: { x0: number; z0: number; x1: number; z1: number },
+  tw: number,
+  th: number,
+  fade: boolean,
+  shadeBlur: number,
+): Promise<HTMLCanvasElement> {
+  const col = new Float32Array(tw);
+  for (let px = 0; px < tw; px++) {
+    const x = world.x0 + ((px + 0.5) / tw) * (world.x1 - world.x0);
+    col[px] = ((terrainX(lonOf(x)) - grid.x) / grid.w) * grid.nx - 0.5;
+  }
+  const row = new Float32Array(th);
+  for (let py = 0; py < th; py++) {
+    const z = world.z0 + ((py + 0.5) / th) * (world.z1 - world.z0);
+    row[py] = ((terrainZ(latOf(z)) - grid.z) / grid.h) * grid.nz - 0.5;
+  }
+  const { nx, nz } = grid;
+  // Shading per stored cell (central differences), then interpolated per pixel: smooth, no facets.
+  const cellW = grid.w / nx, cellH = grid.h / nz;
+  const L = [-1, 1.3, -1];
+  const ll = Math.hypot(...L);
+  const Ly = L[1] / ll;
+  // Heights from the paper map's one-byte files come in steps of about 6 m, which would show
+  // as ripples in the shading, so those are smoothed a little; the finer files hardly need it.
+  const S = blur(R.map((v) => Math.max(0, v)), nx, nz, shadeBlur);
+  const shade = new Float32Array(nx * nz);
+  const EXAG = 1.6; // slopes read a little stronger than life, as on a printed relief map
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const at = (ii: number, jj: number) => S[Math.min(nz - 1, Math.max(0, jj)) * nx + Math.min(nx - 1, Math.max(0, ii))];
+      const dx = ((at(i + 1, j) - at(i - 1, j)) / (2 * cellW)) * EXAG;
+      const dz = ((at(i, j + 1) - at(i, j - 1)) / (2 * cellH)) * EXAG;
+      // Normal of the surface y = h(x, z) is (-dx, 1, -dz).
+      const n = Math.hypot(dx, 1, dz);
+      const lit = ((-dx * L[0]) / ll + Ly - (dz * L[2]) / ll) / n;
+      shade[j * nx + i] = Math.min(1.18, Math.max(0.55, 1 + 1.4 * (lit - Ly)));
+    }
+  }
+  const cv = document.createElement('canvas');
+  cv.width = tw;
+  cv.height = th;
+  const cx = cv.getContext('2d')!;
+  const img = cx.createImageData(tw, th);
+  const d = img.data;
+  const rnd = grain(3);
+  const clamp = (n: number) => (n < 0 ? 0 : n > 255 ? 255 : n);
+  const water = BAND_RGB[0];
+  await inSlices(th, (py) => {
+    const v = Math.min(nz - 1.001, Math.max(0, row[py]));
+    const j0 = Math.floor(v);
+    const fy = v - j0;
+    for (let px = 0; px < tw; px++) {
+      const id = py * tw + px;
+      const outside = col[px] < -0.5 || col[px] > nx - 0.5 || row[py] < -0.5 || row[py] > nz - 0.5;
+      const u = Math.min(nx - 1.001, Math.max(0, col[px]));
+      const i0 = Math.floor(u);
+      const fx = u - i0;
+      const k = j0 * nx + i0;
+      const bil = (a: Float32Array) => (a[k] * (1 - fx) + a[k + 1] * fx) * (1 - fy) + (a[k + nx] * (1 - fx) + a[k + nx + 1] * fx) * fy;
+      const wet = R[k] < 0 || R[k + 1] < 0 || R[k + nx] < 0 || R[k + nx + 1] < 0;
+      let r: number, g: number, b: number;
+      if (outside || (wet && bil(R) < 0)) {
+        [r, g, b] = water;
+      } else {
+        const rel = Math.max(0, bil(R));
+        let i = 0;
+        while (i < RELIEF_EDGES.length - 1 && rel >= RELIEF_EDGES[i + 1]) i++;
+        const lo = RELIEF_EDGES[i], hi = RELIEF_EDGES[i + 1] ?? lo + 400;
+        const f = Math.min(1, (rel - lo) / (hi - lo));
+        const c0 = BAND_RGB[Math.min(BAND_RGB.length - 1, 4 + i)], c1 = BAND_RGB[Math.min(BAND_RGB.length - 1, 5 + i)];
+        const sh = bil(shade);
+        r = (c0[0] + (c1[0] - c0[0]) * f) * sh;
+        g = (c0[1] + (c1[1] - c0[1]) * f) * sh;
+        b = (c0[2] + (c1[2] - c0[2]) * f) * sh;
+      }
+      const gr = (rnd() - 0.5) * 3;
+      d[id * 4] = clamp(r + gr);
+      d[id * 4 + 1] = clamp(g + gr);
+      d[id * 4 + 2] = clamp(b + gr);
+      let a = 255;
+      if (fade) {
+        const dd = Math.max(Math.abs(px - tw / 2) / (tw / 2), Math.abs(py - th / 2) / (th / 2));
+        a = 255 * (1 - smoothstep(0.6, 0.98, dd));
       }
       d[id * 4 + 3] = a;
     }
@@ -251,5 +393,36 @@ export async function loadTerrain(url: string): Promise<Uint8Array> {
   cv.width = cv.height = 1; // free the decoded image
   const out = new Uint8Array(w * h);
   for (let i = 0; i < out.length; i++) out[i] = rgba[i * 4];
+  return out;
+}
+
+/** Metres above the valley floor for every cell of a paper-height file (-1 for water). */
+export function reliefFromPaper(heights: Uint8Array) {
+  const R = new Float32Array(heights.length);
+  for (let k = 0; k < R.length; k++) R[k] = reliefOf(heights[k]);
+  return R;
+}
+
+/**
+ * Loads one of the finer smooth-look files (scripts/bake-smooth.mjs): heights above the
+ * valley floor in 1/scale metres, red = high byte, green = low byte.
+ */
+export async function loadRelief(url: string, scale: number): Promise<Float32Array> {
+  const blob = await fetch(url).then((r) => {
+    if (!r.ok) throw new Error(`could not load ${url}: ${r.status}`);
+    return r.blob();
+  });
+  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const { width: w, height: h } = bmp;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const cx = cv.getContext('2d', { willReadFrequently: true })!;
+  cx.drawImage(bmp, 0, 0);
+  bmp.close();
+  const rgba = cx.getImageData(0, 0, w, h).data;
+  cv.width = cv.height = 1;
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = (rgba[i * 4] * 256 + rgba[i * 4 + 1]) / scale;
   return out;
 }

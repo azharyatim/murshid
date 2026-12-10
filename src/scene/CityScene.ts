@@ -28,12 +28,15 @@ import {
   PAPER_TYPE_COLOUR,
   loadTerrain,
   paintPaper,
+  paintSmooth,
+  loadRelief,
+  reliefFromPaper,
   smoothstep,
   TERRAIN_REGION_LATLON,
   worldRect,
   type TerrainGrid,
 } from './papercut';
-import { lookHeight, mountainMesh, reliefAt, type MountainLook, type MountainMeta } from './mountains';
+import { mountainMesh, reliefAt, type MountainLook, type MountainMeta } from './mountains';
 
 /**
  * 'plain' is the flat placeholder grid with simple lighting.
@@ -191,6 +194,12 @@ export interface Pin {
   y?: number;
 }
 
+/**
+ * The ground is painted as smooth shaded slopes (owner, 10 Dec 2026: "change the entire map from
+ * paper cut to the smooth one"). Add ?ground=paper to the address to see the stacked paper layers again.
+ */
+const SMOOTH_GROUND = new URLSearchParams(window.location.search).get('ground') !== 'paper';
+
 /** How often, at most, to test whether buildings hide the pins (ms). Raycasting is not free. */
 const OCCLUSION_INTERVAL = 150;
 
@@ -289,8 +298,9 @@ export class CityScene {
   private pins: Pin[] = [];
   // 3D mountain trial (owner, 10 Dec 2026): see src/scene/mountains.ts.
   private mountainLook: MountainLook = 'off';
-  private mountains: { meta: MountainMeta; bytes: Uint8Array; group: THREE.Group; centre: THREE.Vector3; meshes: Partial<Record<MountainLook, THREE.Mesh>> }[] = [];
+  private mountains: { meta: MountainMeta; relief: Float32Array; group: THREE.Group; centre: THREE.Vector3; mesh?: THREE.Mesh }[] = [];
   private mountainsLoad: Promise<void> | null = null;
+  private smoothMeta: Promise<Record<string, { x: number; z: number; half: number; n: number; metresScale: number }>> | null = null;
   private overview: { center: THREE.Vector3; radius: number; box: THREE.Box3 };
   private flight: Flight | null = null;
   /** A pending fade switch (long moves such as Makkah to Madinah): timers to clear if interrupted. */
@@ -731,7 +741,7 @@ export class CityScene {
       const max = this.renderer.capabilities.maxTextureSize;
       const th = Math.min(meta.region.nz, max);
       const tw = Math.min(max, Math.round((th * (rect.x1 - rect.x0)) / (rect.z1 - rect.z0)));
-      const cv = await paintPaper(heights, meta.region, rect, tw, th, 2, false);
+      const cv = SMOOTH_GROUND ? await paintSmooth(reliefFromPaper(heights), meta.region, rect, tw, th, false, 1) : await paintPaper(heights, meta.region, rect, tw, th, 2, false);
       const mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(rect.x1 - rect.x0, rect.z1 - rect.z0),
         new THREE.MeshBasicMaterial({ map: this.paperTexture(cv), toneMapped: false }),
@@ -777,7 +787,25 @@ export class CityScene {
 
   private async paintPatch(c: PaperCity, pt: PaperPatch, m: { x: number; z: number; half: number; n: number }) {
     const p = this.paper!;
-    const heights = await loadTerrain(`${import.meta.env.BASE_URL}data/terrain-${pt.file}.png`);
+    const base = `${import.meta.env.BASE_URL}data/`;
+    if (SMOOTH_GROUND) {
+      // The smooth look has its own finer height files (scripts/bake-smooth.mjs).
+      this.smoothMeta ??= fetch(`${base}smooth-meta.json`).then((r) => r.json());
+      const sm = (await this.smoothMeta)[pt.metaKey];
+      if (sm) {
+        const rel = await loadRelief(`${base}smooth-${pt.file}.png`, sm.metresScale);
+        const grid: TerrainGrid = { x: sm.x - sm.half, z: sm.z - sm.half, w: sm.half * 2, h: sm.half * 2, nx: sm.n, nz: sm.n };
+        const want = pt.half > 4000 ? MID_TEX_SIZE : p.texSize;
+        const size = Math.min(want, this.renderer.capabilities.maxTextureSize);
+        const h = pt.half;
+        const world = { x0: c.centre.x - h, x1: c.centre.x + h, z0: c.centre.z - h, z1: c.centre.z + h };
+        pt.mat.map = this.paperTexture(await paintSmooth(rel, grid, world, size, size, true, 1));
+        pt.mat.needsUpdate = true;
+        this.needsRender = true;
+        return;
+      }
+    }
+    const heights = await loadTerrain(`${base}terrain-${pt.file}.png`);
     const grid: TerrainGrid = { x: m.x - m.half, z: m.z - m.half, w: m.half * 2, h: m.half * 2, nx: m.n, nz: m.n };
     // The middle ring fills most of the opening 23 km view, so it gets a finer image:
     // 3072 px over 32 km (about 10 m per pixel, finer than the screen shows it), where
@@ -1174,12 +1202,11 @@ export class CityScene {
     }
     if (this.mountainLook !== look) return; // changed again while loading
     for (const m of this.mountains) {
-      if (look !== 'off' && !m.meshes[look]) {
-        const mesh = mountainMesh(m.bytes, m.meta, look);
-        m.meshes[look] = mesh;
-        m.group.add(mesh);
+      if (look !== 'off' && !m.mesh) {
+        m.mesh = mountainMesh(m.relief, m.meta);
+        m.group.add(m.mesh);
       }
-      for (const [k, mesh] of Object.entries(m.meshes)) mesh!.visible = k === look;
+      if (m.mesh) m.mesh.visible = look !== 'off';
     }
     if (this.pins.length) this.setPins(this.pins);
     this.needsRender = true;
@@ -1192,13 +1219,13 @@ export class CityScene {
       for (const [name, meta] of Object.entries(all)) {
         if (typeof meta !== 'object' || !meta) continue;
         const m = meta as MountainMeta;
-        const bytes = await loadTerrain(url(`mountain-${name}.png`));
+        const relief = await loadRelief(url(`mountain-${name}.png`), m.metresScale);
         const group = new THREE.Group();
         group.visible = false;
         this.scene.add(group);
         // Lifted with the other map layers, just above the ground patches.
         this.flatLayers.push({ obj: group, level: 3.5 });
-        this.mountains.push({ meta: m, bytes, group, centre: new THREE.Vector3(m.x, 0, m.z), meshes: {} });
+        this.mountains.push({ meta: m, relief, group, centre: new THREE.Vector3(m.x, 0, m.z) });
       }
     } catch (e) {
       console.error('Could not load the mountains', e);
@@ -1209,7 +1236,7 @@ export class CityScene {
   private mountainTop(x: number, z: number) {
     if (this.mountainLook === 'off') return 0;
     let h = 0;
-    for (const m of this.mountains) h = Math.max(h, lookHeight(this.mountainLook, reliefAt(m.bytes, m.meta, x, z)));
+    for (const m of this.mountains) h = Math.max(h, reliefAt(m.relief, m.meta, x, z));
     return h;
   }
 

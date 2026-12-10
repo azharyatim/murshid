@@ -9,9 +9,9 @@
 //
 // Unlike bake-terrain.mjs this works directly in the app's own projection (src/scene/projection.ts),
 // so the app can lay the grid straight onto the map. Each cell stores the height ABOVE THE
-// LOCAL VALLEY FLOOR, in steps of STEP metres (one byte), as an 8-bit greyscale PNG.
-// The valley floor here is estimated inside the patch only: the lowest ground within about
-// 2.5 km, smoothed. Real heights, no exaggeration.
+// LOCAL VALLEY FLOOR in quarter metres, as two bytes (red = high, green = low) of an RGB PNG.
+// The valley floor here is estimated inside the patch only: the lowest ground within floorR
+// metres, smoothed. Real heights, no exaggeration.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -19,9 +19,15 @@ import { fromFile } from 'geotiff';
 
 const MOUNTAINS = {
   // Jabal Uhud: the ridge runs roughly east-west, north of Madinah. Summit: OSM node/3626556473.
-  uhud: { lat: 24.522, lon: 39.625, halfX: 7000, halfZ: 4000, cell: 20 },
+  uhud: { lat: 24.522, lon: 39.625, halfX: 7000, halfZ: 4000, cell: 20, floorR: 2500 },
+  // Jabal al-Nur (Cave of Hira), north-east of the Haram. Position as in src/data/places.ts.
+  nur: { lat: 21.4578, lon: 39.8597, halfX: 2500, halfZ: 2500, cell: 20, floorR: 1500 },
+  // Jabal Thawr, south of the Haram.
+  thawr: { lat: 21.377, lon: 39.8499, halfX: 2500, halfZ: 2500, cell: 20, floorR: 1500 },
+  // Jabal al-Rahmah, a small hill on the plain of Arafah.
+  rahmah: { lat: 21.3548, lon: 39.9841, halfX: 1000, halfZ: 1000, cell: 10, floorR: 500 },
 };
-const STEP = 3; // metres per stored step: 255 steps = 765 m
+const SCALE = 4; // stored units per metre (quarter metres, 16 bits: up to 16 km)
 
 // --- this app's projection (keep in step with src/scene/projection.ts) ---
 const ORIGIN = { lat: 22.95, lon: 39.72 };
@@ -98,19 +104,20 @@ for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
   const p = toLL(cx - m.halfX + (i + 0.5) * m.cell, cz - m.halfZ + (j + 0.5) * m.cell);
   H[j * nx + i] = await elev(p.lat, p.lon);
 }
-// The surface model includes buildings: take the lowest height within about 60 m, then smooth lightly.
-const ground = boxBlur(minFilter(H, nx, nz, Math.round(60 / m.cell)), nx, nz, Math.max(1, Math.round(30 / m.cell)), 2);
-// Valley floor: lowest ground within about 2.5 km, smoothed.
-const floor = boxBlur(minFilter(ground, nx, nz, Math.round(2500 / m.cell)), nx, nz, Math.round(1200 / m.cell), 2);
-const out = new Uint8Array(nx * nz);
+// The surface model includes buildings: take the lowest height within about 20 m, then
+// smooth only one cell, so the ridges stay crisp (owner, 10 Dec 2026: the smooth look was blurry).
+const ground = boxBlur(minFilter(H, nx, nz, Math.max(1, Math.round(20 / m.cell))), nx, nz, 1, 1);
+// Valley floor: lowest ground within floorR, smoothed.
+const floor = boxBlur(minFilter(ground, nx, nz, Math.round(m.floorR / m.cell)), nx, nz, Math.round(m.floorR / 2 / m.cell), 2);
+const out = new Uint16Array(nx * nz);
 let peak = 0;
 for (let k = 0; k < out.length; k++) {
   const r = Math.max(0, ground[k] - floor[k]);
   peak = Math.max(peak, r);
-  out[k] = Math.min(255, Math.round(r / STEP));
+  out[k] = Math.min(65535, Math.round(r * SCALE));
 }
 
-// 8-bit greyscale PNG (same packing as scripts/terrain-to-png.mjs).
+// 16-bit heights packed into an 8-bit RGB PNG (same packing as scripts/bake-smooth.mjs).
 const CRC = new Int32Array(256).map((_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -129,16 +136,21 @@ const chunk = (type, data) => {
   crc.writeUInt32BE(crc32(td));
   return Buffer.concat([len, td, crc]);
 };
-const raw = Buffer.alloc((nx + 1) * nz);
+const raw = Buffer.alloc((nx * 3 + 1) * nz);
 for (let j = 0; j < nz; j++) {
-  raw[j * (nx + 1)] = 0;
-  Buffer.from(out.buffer, j * nx, nx).copy(raw, j * (nx + 1) + 1);
+  const row = j * (nx * 3 + 1);
+  raw[row] = 0;
+  for (let i = 0; i < nx; i++) {
+    const v = out[j * nx + i];
+    raw[row + 1 + i * 3] = v >> 8;
+    raw[row + 2 + i * 3] = v & 255;
+  }
 }
 const ihdr = Buffer.alloc(13);
 ihdr.writeUInt32BE(nx, 0);
 ihdr.writeUInt32BE(nz, 4);
 ihdr[8] = 8; // bit depth
-ihdr[9] = 0; // greyscale
+ihdr[9] = 2; // RGB
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 mkdirSync('public/data', { recursive: true });
 writeFileSync(`public/data/mountain-${name}.png`, png);
@@ -146,6 +158,6 @@ writeFileSync(`public/data/mountain-${name}.png`, png);
 const metaFile = 'public/data/mountains.json';
 const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, 'utf8')) : {};
 meta.source = 'Copernicus DEM GLO-30 (ESA / DLR / Airbus). Contains modified Copernicus data.';
-meta[name] = { x: cx, z: cz, halfX: m.halfX, halfZ: m.halfZ, nx, nz, metresPerStep: STEP, peakRelief: Math.round(peak), baked: new Date().toISOString() };
+meta[name] = { x: cx, z: cz, halfX: m.halfX, halfZ: m.halfZ, nx, nz, metresScale: SCALE, peakRelief: Math.round(peak), baked: new Date().toISOString() };
 writeFileSync(metaFile, JSON.stringify(meta, null, 1));
 console.log(name, nx, 'x', nz, 'cells; highest point', Math.round(peak), 'm above the valley floor;', png.length, 'bytes');

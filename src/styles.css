@@ -965,10 +965,10 @@ h1 {
 
 /* Side rail: Madinah, Makkah, Umrah (owner's request, 23 Nov 2026). Left edge, centred on the map. */
 .side-rail {
+  /* Top right, one under another, as round buttons (owner, 10 Dec 2026). */
   position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
+  right: 12px;
+  top: 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -979,7 +979,8 @@ h1 {
   height: 48px;
   display: grid;
   place-items: center;
-  border-radius: 14px;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.12);
   border: 1px solid var(--line);
   background: var(--sheet);
   color: var(--ink);
@@ -1033,4 +1034,140 @@ h1 {
 /* Keep the bar's title clear of the close button. */
 .app[data-look='papercut'] .sheet-toggle {
   padding-right: 56px;
+}
+
+/* Place search, top left (owner, 10 Dec 2026). It spans to the round buttons on the
+   right; open, its list drops below it and scrolls. */
+.place-search {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 72px;
+  z-index: 3;
+}
+
+.place-search-field {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 4px 0 14px;
+  gap: 8px;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.12);
+  color: var(--muted);
+}
+
+.place-search.is-open .place-search-field {
+  border-color: var(--pin-line);
+}
+
+.place-search-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.place-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* 16 px stops phones zooming in on focus */
+  outline: none;
+}
+
+.place-search input::placeholder {
+  color: var(--muted);
+}
+
+.place-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.place-search-field:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.place-search-close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+
+.place-search-close svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.place-search-list {
+  margin-top: 8px;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 0 8px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  /* Not quite opaque on purpose: with a fully opaque scrolling list, Chromium cut a
+     hole in the map below it, the size of the list's hidden (scrolled) part. */
+  background: color-mix(in srgb, var(--sheet) 98%, transparent);
+  box-shadow: 0 6px 20px rgba(13, 20, 36, 0.14);
+}
+
+.place-search-list h2 {
+  margin: 10px 16px 2px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.place-search-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.place-search-list li button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.place-search-list li button:active,
+.place-search-list li button:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, var(--sheet));
+  outline: none;
+}
+
+.place-search-empty {
+  margin: 10px 16px;
+  color: var(--muted);
 }

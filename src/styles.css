@@ -93,6 +93,23 @@ button:focus-visible {
   pointer-events: none;
 }
 
+/* Long moves (Makkah to Madinah) fade the map out and back in instead of flying.
+   The stage's background is set to the map's own colour while this runs. */
+.stage canvas,
+.stage .pins {
+  transition: opacity 180ms ease;
+}
+.stage.is-switching canvas,
+.stage.is-switching .pins {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage canvas,
+  .stage .pins {
+    transition: none;
+  }
+}
+
 /* Each pin is a 44px tap target whose bottom centre is the map point.
    The badge sits at the top with a short stem down to the point. */
 .pin,
@@ -306,6 +323,7 @@ button:focus-visible {
 
 /* Sheet */
 .sheet {
+  position: relative;
   flex: 0 0 auto;
   background: var(--sheet);
   border-radius: 22px 22px 0 0;
@@ -485,6 +503,112 @@ h1 {
 
 .spot.is-occluded .spot-dot {
   border-style: dotted;
+}
+
+/* Masjid al-Haram's name sits on the map with no background (owner, 6 Dec 2026),
+   with a light halo so it stays readable over the paper layers. */
+.spot.is-haram .spot-name {
+  background: none;
+  padding: 0;
+  text-shadow: 0 0 3px var(--sheet), 0 0 3px var(--sheet), 0 0 6px var(--sheet);
+}
+
+/* Two lines out from the Haram's dot, up-right and down-right, each ending in a choice
+   (owner, 6 Dec 2026). The box is anchored on the dot. */
+.haram-callouts {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.callout-lines {
+  position: absolute;
+  left: -64px;
+  top: -64px;
+  width: 128px;
+  height: 128px;
+  overflow: visible;
+}
+
+/* Hairline curves leaving the dot, each ending in a small bead before its label. */
+.callout-lines path {
+  fill: none;
+  stroke: var(--pin-ink);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.callout-lines circle {
+  fill: var(--accent);
+}
+
+/* The labels: text on the map with a light halo, like the city arrows' names,
+   and a thin gold chevron. The button itself is the 44px touch target. */
+.callout {
+  position: absolute;
+  left: 52px;
+  height: 44px;
+  margin-top: -22px;
+  padding: 0 8px 0 2px;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+.callout-up {
+  top: -52px;
+}
+
+.callout-down {
+  top: 52px;
+  left: auto;
+  right: 52px;
+  padding: 0 2px 0 8px;
+}
+
+.callout-text {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px var(--sheet),
+    0 0 4px var(--sheet),
+    0 0 6px var(--sheet);
+}
+
+.callout-chev {
+  width: 7px;
+  height: 11px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px var(--sheet));
+}
+
+.callout:active .callout-text {
+  color: var(--accent);
+}
+
+.callout:focus-visible {
+  outline: none;
+}
+
+.callout:focus-visible .callout-text {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* City names on the far-out map. Tapping one zooms in to that city. */
@@ -673,4 +797,377 @@ h1 {
 .pins:not(.miqat-mode) .spot.is-miqat,
 .pins.miqat-mode > :not(.is-miqat):not(.keep-in-miqat) {
   display: none;
+}
+
+/* Madinah arrow (owner, 20 Nov 2026, after the Masjid al-Aqsa marker on nuzul-atlas.app):
+   a small arrowhead turned towards Madinah, its name below, no pill. The scene sets
+   its position (the arrow's centre) and --angle. The button is a 44px touch target. */
+.dir-arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  translate: -50% -50%;
+}
+
+/* Floating (owner, 20 Nov 2026): a sine-wave bob, 3px either side of rest (6px travel),
+   one full cycle every 2.4s, along the direction the arrow points (vertical if it has none).
+   --bob is registered so it can be animated while --angle keeps changing with the map. */
+@property --bob {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.dir-arrow-bob {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--angle, 90deg)) translateX(var(--bob)) rotate(calc(-1 * var(--angle, 90deg)));
+  /* Half a cycle each way; this curve is the ease-in-out-sine, so the motion is a true sine wave. */
+  animation: dir-bob 1.2s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+
+@keyframes dir-bob {
+  from {
+    --bob: -3px;
+  }
+  to {
+    --bob: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dir-arrow-bob {
+    animation: none;
+  }
+}
+
+.dir-arrow-icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  rotate: var(--angle, 0rad);
+}
+
+.dir-arrow-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+  stroke: var(--sheet);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.dir-arrow-label {
+  position: absolute;
+  top: 32px;
+  left: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  /* A soft light halo keeps the name readable on any ground colour. */
+  text-shadow:
+    0 0 2px var(--sheet),
+    0 0 4px var(--sheet),
+    0 0 6px var(--sheet);
+}
+
+.dir-arrow:focus-visible {
+  outline: none;
+}
+
+.dir-arrow:focus-visible .dir-arrow-label {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Loading screen: three paper layers, in the owner's Papercut ground colours, lifting in turn. */
+.map-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: var(--bg);
+}
+
+.map-loading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.map-loading-paper {
+  position: relative;
+  width: 96px;
+  height: 72px;
+}
+
+.map-loading-paper i {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  border-radius: 50% 50% 46% 54% / 60% 55% 45% 40%;
+  box-shadow: 0 2px 0 rgb(13 20 36 / 0.1);
+  translate: -50% 0;
+  animation: paper-lift 1.5s ease-in-out infinite;
+}
+
+.map-loading-paper i:nth-child(1) {
+  width: 96px;
+  height: 40px;
+  background: #ecdec4;
+}
+
+.map-loading-paper i:nth-child(2) {
+  width: 66px;
+  height: 30px;
+  bottom: 14px;
+  background: #eae6c9;
+  animation-delay: 0.18s;
+}
+
+.map-loading-paper i:nth-child(3) {
+  width: 38px;
+  height: 20px;
+  bottom: 26px;
+  background: #e9dba0;
+  animation-delay: 0.36s;
+}
+
+@keyframes paper-lift {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-loading-paper i {
+    animation: none;
+  }
+}
+
+/* Side rail: Madinah, Makkah, Umrah (owner's request, 23 Nov 2026). Left edge, centred on the map. */
+.side-rail {
+  /* Top right, one under another, as round buttons (owner, 10 Dec 2026). */
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.side-rail button {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.12);
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.side-rail button.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.side-rail svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  /* 1.25 px on screen (owner, 24 Nov 2026): 1.25 x 24 / 28, as the 24-unit icon is drawn at 28 px. */
+  stroke-width: 1.0714;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Hides the whole sheet again (Papercut; owner, 6 Dec 2026). */
+.sheet-close {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.sheet-close svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.sheet-close:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+
+/* Keep the bar's title clear of the close button. */
+.app[data-look='papercut'] .sheet-toggle {
+  padding-right: 56px;
+}
+
+/* Place search, top left (owner, 10 Dec 2026). It spans to the round buttons on the
+   right; open, its list drops below it and scrolls. */
+.place-search {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 72px;
+  z-index: 3;
+}
+
+.place-search-field {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 4px 0 14px;
+  gap: 8px;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.12);
+  color: var(--muted);
+}
+
+.place-search.is-open .place-search-field {
+  border-color: var(--pin-line);
+}
+
+.place-search-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.place-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* 16 px stops phones zooming in on focus */
+  outline: none;
+}
+
+.place-search input::placeholder {
+  color: var(--muted);
+}
+
+.place-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.place-search-field:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.place-search-close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+
+.place-search-close svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.place-search-list {
+  margin-top: 8px;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 0 8px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  /* Not quite opaque on purpose: with a fully opaque scrolling list, Chromium cut a
+     hole in the map below it, the size of the list's hidden (scrolled) part. */
+  background: color-mix(in srgb, var(--sheet) 98%, transparent);
+  box-shadow: 0 6px 20px rgba(13, 20, 36, 0.14);
+}
+
+.place-search-list h2 {
+  margin: 10px 16px 2px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.place-search-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.place-search-list li button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.place-search-list li button:active,
+.place-search-list li button:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, var(--sheet));
+  outline: none;
+}
+
+.place-search-empty {
+  margin: 10px 16px;
+  color: var(--muted);
 }

@@ -218,6 +218,10 @@ Adopted from branch `claude/hopeful-heisenberg-a1p880` (not merged; reference co
 
 Eight more places from the owner's starred list are on the map: Jabal Thawr, Arafah, Jabal al-Rahmah, Muzdalifah, Mina, Masjid Aisha at al-Tan'im, Masjid al-Ghamamah and Jabal al-Rumah. Positions come from the owner's Overpass Turbo export (query in the project files, `osm-queries/places-group2.overpassql`); sources are listed per place in `docs/places-draft.md`. Jabal al-Rahmah only appears within 20 km (`showWithin`), because it sits under 1 km from the Arafah pin. Tan'im states only the narrated event, no ruling on ihram there. The date farm is the Salman al-Farisi farm (owner's choice, 10 Dec 2026); opening times not checked.
 
+## Place descriptions (10 Dec 2026, owner asked; awaiting review)
+
+Every place except the miqats has a short `description` in `src/data/places.ts`, written only from that place's listed sources (re-fetched 10 Dec 2026), and shown in the place panel above the pin note. A review copy is in the project files at `murshid/place-descriptions.md`. Quotes use the hadith tool's English and the Abdel Haleem Quran translation. No rewards or rulings beyond what the sources say.
+
 ## Later feature ideas from the owner (not scheduled)
 
 - **Hotels.** Colour hotels differently, and let a pilgrim find their own hotel and see the walking route to the Haram. In the current export 158 of 413 outlines are tagged as hotels (127 named); unmarked buildings may be hotels too, so this must be labelled as incomplete.

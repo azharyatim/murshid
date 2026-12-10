@@ -720,9 +720,8 @@ export function App() {
           </div>
           {place ? (
             <div className="place-info">
-              <p className="lede">
-                {place.note ?? `${place.pinNote ? `${place.pinNote} ` : ''}The description will be written from the sources below.`}
-              </p>
+              <p className="lede">{place.description ?? place.note ?? 'The description will be written from the sources below.'}</p>
+              {place.pinNote && <p className="place-distance">{place.pinNote}</p>}
               {distance && <p className="place-distance">{distance}</p>}
               <h2 className="sources-title">Sources</h2>
               <ul className="sources">

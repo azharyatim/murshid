@@ -121,6 +121,11 @@ function greenDome(m: CityData | null): [number, number] | null {
 function focusDistance(p: Place) {
   if (p.kind === 'miqat') return 9000;
   if (p.id === 'badr') return 6000;
+  // 3D mountains: framed whole. Closer than this, the 30 m height data is stretched and looks soft
+  // (owner, 10 Dec 2026: "it's blur").
+  if (p.id === 'uhud') return 11_000;
+  if (p.id === 'nur' || p.id === 'thawr') return 6500;
+  if (p.id === 'rahmah') return 3000;
   return p.id === 'haram' || p.id === 'nabawi' ? 1500 : 2500;
 }
 
@@ -193,6 +198,7 @@ export function App() {
   const legendRef = useRef<HTMLDivElement>(null);
   // Papercut: the colour key is closed by default (owner's choice) and opened with its button.
   const [keyOpen, setKeyOpen] = useState(false);
+
   const [paperStage, setPaperStage] = useState<PaperStage | null>(null);
   const sceneRef = useRef<CityScene | null>(null);
   const pinEls = useRef(new Map<string, HTMLElement>());
@@ -200,6 +206,10 @@ export function App() {
   const makkahArrowRef = useRef<HTMLButtonElement>(null);
   // The loading screen stays until the opening view's map has been drawn.
   const [mapReady, setMapReady] = useState(false);
+  // 3D mountains (Uhud, Nur, Thawr, Rahmah) in the smooth look the owner chose (10 Dec 2026).
+  useEffect(() => {
+    if (PAPER) void sceneRef.current?.setMountainLook(new URLSearchParams(location.search).get('mountains') === 'off' ? 'off' : 'smooth');
+  }, [mapReady]);
   const readyRef = useRef(false);
 
   const [city, setCity] = useState<CityData | null>(null);
@@ -260,7 +270,7 @@ export function App() {
         // The Haram's own pin gives way to the step pins up close.
         // Miqats show at any distance, but only in the miqat view (see .miqat-mode in styles.css).
         const range =
-          p.id === 'badr' || p.kind === 'miqat' ? {} : { maxDist: CITY_VIEW, ...(p.id === 'haram' ? { minDist: STREET_VIEW } : {}) };
+          p.id === 'badr' || p.kind === 'miqat' ? {} : { maxDist: p.showWithin ?? CITY_VIEW, ...(p.id === 'haram' ? { minDist: STREET_VIEW } : {}) };
         pins.push({ el: pinEls.current.get(`site-${p.id}`)!, pos: sitePos(p), ...range });
         // The two callout lines from the Haram's dot (owner, 6 Dec 2026) share its range.
         const callouts = pinEls.current.get('haram-callouts');
@@ -810,9 +820,8 @@ export function App() {
           </div>
           {place ? (
             <div className="place-info">
-              <p className="lede">
-                {place.note ?? `${place.pinNote ? `${place.pinNote} ` : ''}The description will be written from the sources below.`}
-              </p>
+              <p className="lede">{place.description ?? place.note ?? 'The description will be written from the sources below.'}</p>
+              {place.pinNote && <p className="place-distance">{place.pinNote}</p>}
               {distance && <p className="place-distance">{distance}</p>}
               <h2 className="sources-title">Sources</h2>
               <ul className="sources">
@@ -830,7 +839,9 @@ export function App() {
               {step ? step.summary : 'Tap a number on the map or below to see where a step takes place.'}
             </p>
           )}
-          <ol className="stepper" aria-label="Steps">
+          {/* The Umrah steps row belongs to the guide, not to a place's sheet (owner, 11 Dec 2026). */}
+          {!place && (
+            <ol className="stepper" aria-label="Steps">
             {STEPS.map((s) => (
               <li key={s.n}>
                 <button
@@ -845,7 +856,8 @@ export function App() {
                 </button>
               </li>
             ))}
-          </ol>
+            </ol>
+          )}
         </div>
       </main>
     </div>

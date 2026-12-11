@@ -214,6 +214,49 @@ Adopted from branch `claude/hopeful-heisenberg-a1p880` (not merged; reference co
 - **Middle ring (owner, 20 Nov 2026):** each city also has a 32 km ground patch with 62.5 m cells (`terrain-makkah-mid.png`, `terrain-madinah-mid.png`, about 110 KB together), fading in from 170 to 70 km, under the sharp 8 km patch. Views of about 10 to 40 km are now crisp; the hand-over to the region map shows as a soft blend around 70 to 120 km.
 - **Known limits:** the region ground is 145 m per cell, so beyond the middle ring (more than about 16 km from a city) it still looks stepped; frame rate not measured on a real phone.
 
+## Places, group 2 (7 Dec 2026)
+
+Eight more places from the owner's starred list are on the map: Jabal Thawr, Arafah, Jabal al-Rahmah, Muzdalifah, Mina, Masjid Aisha at al-Tan'im, Masjid al-Ghamamah and Jabal al-Rumah. Positions come from the owner's Overpass Turbo export (query in the project files, `osm-queries/places-group2.overpassql`); sources are listed per place in `docs/places-draft.md`. Jabal al-Rahmah only appears within 20 km (`showWithin`), because it sits under 1 km from the Arafah pin. Tan'im states only the narrated event, no ruling on ihram there. The date farm is the Salman al-Farisi farm (owner's choice, 10 Dec 2026); opening times not checked.
+
+## Place descriptions (10 Dec 2026, owner asked; awaiting review)
+
+Every place except the miqats has a short `description` in `src/data/places.ts`, written only from that place's listed sources (re-fetched 10 Dec 2026), and shown in the place panel above the pin note. A review copy is in the project files at `murshid/place-descriptions.md`. Quotes use the hadith tool's English and the Abdel Haleem Quran translation. No rewards or rulings beyond what the sources say.
+
+## Smooth map and 3D mountains (10 Dec 2026, owner's choice)
+
+After a Terraces vs Smooth trial on Jabal Uhud, the owner said: "I like the smooth one, but it's blur. Can we change the entire map from paper cut to the smooth one?" So:
+
+- **Ground**: every height is painted as smooth slopes, colours blended through the paper bands, hill shading from the north-west (`paintSmooth` in `src/scene/papercut.ts`). Around both cities it uses finer 16-bit height files from `node scripts/bake-smooth.mjs` (`public/data/smooth-*.png`, `smooth-meta.json`); the wide region still uses the 8-bit region file. `?ground=paper` brings back the old paper layers for comparison.
+- **3D mountains**: Jabal Uhud, Jabal al-Nur, Jabal Thawr and Jabal al-Rahmah rise in 3D (`node scripts/bake-mountain.mjs uhud|nur|thawr|rahmah`; quarter-metre heights above a local valley floor, real, no exaggeration). Shown within 45 km. Terraces were dropped and the trial switch removed. `?mountains=off` hides them.
+- **Why close-ups can look soft**: the heights are Copernicus 30 m data. Closer than about 3 km across the screen they get stretched and look soft, so jumping to a mountain frames it whole (`focusDistance` in App.tsx). Sharper close-ups would need finer elevation data, which we don't have.
+- Jabal al-Rahmah is only about 80 m high above the plain, so it shows as a low bump.
+
+## Contour lines far out, smooth close in (11 Dec 2026)
+
+The owner tried a contour look, then asked: "when the zoom is far out, only show the contour map, when it closes in, replace the contour with the smooth version, can the smooth version be sharper?" So there is no switch:
+
+- Contour lines are drawn in the graphics shader (`src/scene/contours.ts`) from a small height-and-shading texture per ground image (`contourData` in papercut.ts). They fade in between 12 km and 18 km camera distance (`CONTOUR_START`, `CONTOUR_FULL`); the opening 23 km view is all contour. Lines every 20 m with a bolder one every 100 m near the cities, every 100 m / 500 m on the region map. Heights are above the local valley floor, not sea level.
+- Far out the smooth look is hidden completely (owner: "I meant the smooth version is hidden when it's zoom out far"): plain valley-floor paper (#ECDEC4) with the lines alone; the sea keeps its colour. Hill shading moved into the shader, so it fades with the colours. The ground image holds colours only.
+- Sharper: `bake-smooth.mjs` no longer smooths the ground (one-cell minimum only, for buildings), and the shading uses the unsmoothed heights.
+- 3D mountains: coloured, shaded and lined from heights above the map's own valley floor (`mountain-*-map.png`, from `bake-mountain.mjs`), so they match the ground at their edges. Their shape still uses the nearby floor (`mountain-*.png`). They show only while the smooth look is on (within about 18 km).
+
+## Buildings at the places (11 Dec 2026)
+
+The owner asked to show each place's details like the two cities' buildings and downloaded an Overpass export (query: project files `osm-queries/place-buildings.overpassql`; saved as `data/raw/places-buildings.json`, gitignored). `node scripts/bake-places.mjs` writes `public/data/places-buildings.json` in scene coordinates.
+
+- About 2,700 outlines: Mina 2,553 (camp blocks), Arafah 51, Quba 50, Jabal al-Rumah 14, Masjid Aisha 8, Jabal al-Nur 6, Jabal al-Rahmah 3 (more fall in Arafah's group), one each at the date farm, Muzdalifah and Jabal Thawr. Al-Ghamamah's are already in the Madinah city file, so none are added there.
+- Almost every height is an ESTIMATE (OSM has none): 4 m at the Hajj sites, 12 m in Madinah, hotels at least 30 m. Mosques use the mosque colour.
+- Shown at full height within 18 km of each place while the smooth look shows (`loadPlaceBuildings` in CityScene); on a 3D mountain they stand on its slope. No roads drawn yet, and no grow animation.
+
+## Road map close in (11 Dec 2026)
+
+The owner still didn't "feel" the smooth look and chose our own drawn road map over live tiles (the preview page blocks images from other sites; OpenFreeMap was the free tile option offered). Streets come from the owner's Overpass export (project files `osm-queries/road-map.overpassql`, saved as `data/raw/road-map.json`, gitignored); `node scripts/bake-roads.mjs` writes `public/data/roads-makkah.json` and `roads-madinah.json` (16 km around each mosque).
+
+- `paintRoadMap` in papercut.ts paints each city's ground patches (8 km and 32 km squares): paper, farms, parks, water, cemeteries, then streets with a warm edge, main roads in gold. Colours in `ROAD_MAP` are PLACEHOLDERS for the owner.
+- The wide region map and the 3D mountains show plain paper close in. All layers keep soft hill shading (35%). Far out it is still contour lines only.
+- The smooth colours remain only as a fallback if the road file fails to load.
+- Owner: "the roads are blur..". So streets are drawn as sharp ribbons (`src/scene/roads.ts`): width in metres but never under a few screen pixels, a warm edge beneath, faded out as the contour lines come in; on a 3D mountain they follow its surface. The ground picture now holds only paper, parks, farms and water.
+
 ## Later feature ideas from the owner (not scheduled)
 
 - **Hotels.** Colour hotels differently, and let a pilgrim find their own hotel and see the walking route to the Haram. In the current export 158 of 413 outlines are tagged as hotels (127 named); unmarked buildings may be hotels too, so this must be labelled as incomplete.

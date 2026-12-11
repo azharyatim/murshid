@@ -39,6 +39,7 @@ import {
   worldRect,
   type TerrainGrid,
 } from './papercut';
+import { roadMeshes, updateRoads } from './roads';
 import { addGroundContours, CONTOUR_FADE, CONTOUR_FULL, CONTOUR_START, heightTexture } from './contours';
 import { mountainMesh, reliefAt, type MountainLook, type MountainMeta } from './mountains';
 
@@ -870,6 +871,27 @@ export class CityScene {
     return p;
   }
 
+  private roadLines = new Map<string, THREE.Mesh[]>();
+  /** Adds one city's streets as sharp lines, once (src/scene/roads.ts). */
+  private async addRoads(key: string, data: RoadMapData) {
+    if (this.roadLines.has(key)) return;
+    this.roadLines.set(key, []);
+    this.mountainsLoad ??= this.loadMountains();
+    await this.mountainsLoad;
+    const { edge, fill } = roadMeshes(data, (x, z) => {
+      let h = 0;
+      for (const m of this.mountains) h = Math.max(h, reliefAt(m.relief, m.meta, x, z));
+      return h > 0 ? h + 4 : 0;
+    });
+    for (const m of [edge, fill]) {
+      m.visible = false;
+      this.scene.add(m);
+      this.flatLayers.push({ obj: m, level: 2.5 });
+    }
+    this.roadLines.set(key, [edge, fill]);
+    this.needsRender = true;
+  }
+
   private async paintPatch(c: PaperCity, pt: PaperPatch, m: { x: number; z: number; half: number; n: number }) {
     const p = this.paper!;
     const base = `${import.meta.env.BASE_URL}data/`;
@@ -892,7 +914,8 @@ export class CityScene {
           console.error('Could not load the road map', e);
           return null;
         });
-        pt.mat.map = this.paperTexture(roads ? await paintRoadMap(roads, world, size, size) : await paintSmooth(rel, grid, world, size, size, true, 0, false));
+        if (roads) void this.addRoads(pt.file.split('-')[0], roads);
+        pt.mat.map = this.paperTexture(roads ? await paintRoadMap(roads, world, size, size, false) : await paintSmooth(rel, grid, world, size, size, true, 0, false));
         const ct = pt.half > 4000 ? CONTOURS.mid : CONTOURS.patch;
         addGroundContours(pt.mat, heightTexture(contourData(rel, grid, world, ct.size, ct.size, 1, 0), ct.size, ct.size), ct.minor, ct.major);
         this.needsRender = true;
@@ -952,6 +975,9 @@ export class CityScene {
       CONTOUR_FADE.value = contour;
       this.needsRender = true;
     }
+    // Streets: shown close in, fading out as the contour lines come in.
+    for (const lines of this.roadLines.values())
+      for (const m of lines) updateRoads(m, this.camera, this.canvas.clientHeight, 1 - contour);
     // Buildings at the places: shown close in, with the smooth look.
     for (const b of this.placeBuildings) {
       const show = contour < 1 && cam.distanceTo(b.centre) < CONTOUR_FULL;

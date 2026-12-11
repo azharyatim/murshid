@@ -255,6 +255,7 @@ The owner still didn't "feel" the smooth look and chose our own drawn road map o
 - `paintRoadMap` in papercut.ts paints each city's ground patches (8 km and 32 km squares): paper, farms, parks, water, cemeteries, then streets with a warm edge, main roads in gold. Colours in `ROAD_MAP` are PLACEHOLDERS for the owner.
 - The wide region map and the 3D mountains show plain paper close in. All layers keep soft hill shading (35%). Far out it is still contour lines only.
 - The smooth colours remain only as a fallback if the road file fails to load.
+- Owner: "the roads are blur..". So streets are drawn as sharp ribbons (`src/scene/roads.ts`): width in metres but never under a few screen pixels, a warm edge beneath, faded out as the contour lines come in; on a 3D mountain they follow its surface. The ground picture now holds only paper, parks, farms and water.
 
 ## Later feature ideas from the owner (not scheduled)
 

@@ -503,7 +503,13 @@ export const ROAD_MAP = {
 };
 
 /** Paints the road map for a square of the scene, with an edge fade like the ground patches. */
-export async function paintRoadMap(data: RoadMapData, world: { x0: number; z0: number; x1: number; z1: number }, tw: number, th: number): Promise<HTMLCanvasElement> {
+export async function paintRoadMap(
+  data: RoadMapData,
+  world: { x0: number; z0: number; x1: number; z1: number },
+  tw: number,
+  th: number,
+  withRoads = true,
+): Promise<HTMLCanvasElement> {
   const cv = document.createElement('canvas');
   cv.width = tw;
   cv.height = th;
@@ -528,7 +534,8 @@ export async function paintRoadMap(data: RoadMapData, world: { x0: number; z0: n
   cx.lineJoin = 'round';
   const order = ['v', 'w', 'r', 's', 'p', 'm'] as const;
   // Edges first, then the fills on top, so crossings join cleanly.
-  for (const pass of ['edge', 'fill'] as const) {
+  // The streets themselves are normally drawn as sharp lines over this picture (src/scene/roads.ts).
+  for (const pass of withRoads ? (['edge', 'fill'] as const) : []) {
     for (const cls of order) {
       const [metres, least, fill] = ROAD_MAP.roads[cls];
       const w = Math.max(least, metres / mpp);

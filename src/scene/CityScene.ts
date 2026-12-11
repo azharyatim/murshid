@@ -31,12 +31,13 @@ import {
   paintSmooth,
   loadRelief,
   reliefFromPaper,
+  type ContourStyle,
   smoothstep,
   TERRAIN_REGION_LATLON,
   worldRect,
   type TerrainGrid,
 } from './papercut';
-import { mountainMesh, reliefAt, type MountainLook, type MountainMeta } from './mountains';
+import { mountainMesh, reliefAt, setMountainContours, type MountainLook, type MountainMeta } from './mountains';
 
 /**
  * 'plain' is the flat placeholder grid with simple lighting.
@@ -200,6 +201,30 @@ export interface Pin {
  */
 const SMOOTH_GROUND = new URLSearchParams(window.location.search).get('ground') !== 'paper';
 
+/** Ground looks painted from the same heights: smooth shading, or the contour trial (owner, 11 Dec 2026). */
+export type GroundLook = 'smooth' | 'contour';
+/**
+ * Contour lines for each ground layer: every 20 m with a bolder line every 100 m near the cities
+ * (5 to 10 m per texture pixel), every 100 m and 500 m on the wide region map (145 m per pixel).
+ */
+const CONTOURS = {
+  patch: { minor: 20, index: 100, width: 1.4 },
+  mid: { minor: 20, index: 100, width: 1.6 },
+  region: { minor: 100, index: 500, width: 1.0 },
+} as const;
+
+/** One painted ground image and what it was painted from, so it can be repainted in another look. */
+interface GroundPaint {
+  R: Float32Array;
+  grid: TerrainGrid;
+  world: { x0: number; z0: number; x1: number; z1: number };
+  tw: number;
+  th: number;
+  fade: boolean;
+  contours: ContourStyle;
+  mat: THREE.MeshBasicMaterial;
+}
+
 /** How often, at most, to test whether buildings hide the pins (ms). Raycasting is not free. */
 const OCCLUSION_INTERVAL = 150;
 
@@ -298,6 +323,8 @@ export class CityScene {
   private pins: Pin[] = [];
   // 3D mountain trial (owner, 10 Dec 2026): see src/scene/mountains.ts.
   private mountainLook: MountainLook = 'off';
+  private groundLook: GroundLook = new URLSearchParams(window.location.search).get('ground') === 'contour' ? 'contour' : 'smooth';
+  private grounds: GroundPaint[] = [];
   private mountains: { meta: MountainMeta; relief: Float32Array; group: THREE.Group; centre: THREE.Vector3; mesh?: THREE.Mesh }[] = [];
   private mountainsLoad: Promise<void> | null = null;
   private smoothMeta: Promise<Record<string, { x: number; z: number; half: number; n: number; metresScale: number }>> | null = null;
@@ -741,11 +768,13 @@ export class CityScene {
       const max = this.renderer.capabilities.maxTextureSize;
       const th = Math.min(meta.region.nz, max);
       const tw = Math.min(max, Math.round((th * (rect.x1 - rect.x0)) / (rect.z1 - rect.z0)));
-      const cv = SMOOTH_GROUND ? await paintSmooth(reliefFromPaper(heights), meta.region, rect, tw, th, false, 1) : await paintPaper(heights, meta.region, rect, tw, th, 2, false);
-      const mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(rect.x1 - rect.x0, rect.z1 - rect.z0),
-        new THREE.MeshBasicMaterial({ map: this.paperTexture(cv), toneMapped: false }),
-      );
+      const mat = new THREE.MeshBasicMaterial({ toneMapped: false });
+      if (SMOOTH_GROUND) {
+        await this.paintGround({ R: reliefFromPaper(heights), grid: meta.region, world: rect, tw, th, fade: false, contours: CONTOURS.region, mat });
+      } else {
+        mat.map = this.paperTexture(await paintPaper(heights, meta.region, rect, tw, th, 2, false));
+      }
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(rect.x1 - rect.x0, rect.z1 - rect.z0), mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set((rect.x0 + rect.x1) / 2, 0, (rect.z0 + rect.z1) / 2);
       this.scene.add(mesh);
@@ -799,9 +828,7 @@ export class CityScene {
         const size = Math.min(want, this.renderer.capabilities.maxTextureSize);
         const h = pt.half;
         const world = { x0: c.centre.x - h, x1: c.centre.x + h, z0: c.centre.z - h, z1: c.centre.z + h };
-        pt.mat.map = this.paperTexture(await paintSmooth(rel, grid, world, size, size, true, 1));
-        pt.mat.needsUpdate = true;
-        this.needsRender = true;
+        await this.paintGround({ R: rel, grid, world, tw: size, th: size, fade: true, contours: pt.half > 4000 ? CONTOURS.mid : CONTOURS.patch, mat: pt.mat });
         return;
       }
     }
@@ -852,9 +879,12 @@ export class CityScene {
       if (i === nearest) p.foot = f;
     });
     p.nearest = nearest;
-    // Mountains (trial): shown within 45 km, where they are big enough to read.
+    // Mountains: shown within 45 km (14 km in the contour look), where they are big enough to read.
     for (const m of this.mountains) {
-      const show = this.mountainLook !== 'off' && cam.distanceTo(m.centre) < 45_000;
+      // The contour look raises them only nearer in: further out their own lines thin away
+      // and the mountain would show as a plain square among the ground's lines.
+      const reach = this.groundLook === 'contour' ? 14_000 : 45_000;
+      const show = this.mountainLook !== 'off' && cam.distanceTo(m.centre) < reach;
       if (m.group.visible !== show) {
         m.group.visible = show;
         this.needsRender = true;
@@ -1193,6 +1223,30 @@ export class CityScene {
     this.needsRender = true;
   }
 
+  /** Paints (or repaints) one ground image in the current ground look. */
+  private async paintGround(g: GroundPaint) {
+    if (!this.grounds.includes(g)) this.grounds.push(g);
+    const look = this.groundLook;
+    const cv = await paintSmooth(g.R, g.grid, g.world, g.tw, g.th, g.fade, 1, look === 'contour' ? g.contours : undefined);
+    if (look !== this.groundLook) return; // changed again while painting
+    g.mat.map?.dispose();
+    g.mat.map = this.paperTexture(cv);
+    g.mat.needsUpdate = true;
+    this.needsRender = true;
+  }
+
+  /** Switches the ground between the smooth and contour looks, repainting what is already painted. */
+  async setGroundLook(look: GroundLook) {
+    if (look === this.groundLook) return;
+    this.groundLook = look;
+    for (const m of this.mountains) if (m.mesh) setMountainContours(m.mesh, look === 'contour');
+    if (this.paper) this.updatePaper();
+    this.needsRender = true;
+    // Nearest first: the city patches, then the middle rings, then the wide region map.
+    const order = [...this.grounds].sort((a, b) => a.world.x1 - a.world.x0 - (b.world.x1 - b.world.x0));
+    for (const g of order) await this.paintGround(g);
+  }
+
   /** Shows the mountains in one of the trial looks, or hides them ('off'). */
   async setMountainLook(look: MountainLook) {
     this.mountainLook = look;
@@ -1204,6 +1258,7 @@ export class CityScene {
     for (const m of this.mountains) {
       if (look !== 'off' && !m.mesh) {
         m.mesh = mountainMesh(m.relief, m.meta);
+        setMountainContours(m.mesh, this.groundLook === 'contour');
         m.group.add(m.mesh);
       }
       if (m.mesh) m.mesh.visible = look !== 'off';

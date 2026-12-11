@@ -110,5 +110,41 @@ export function mountainMesh(R: Float32Array, m: MountainMeta): THREE.Mesh {
     col[k * 3 + 2] *= f;
   }
   geo.deleteAttribute('normal');
-  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  // Contour lines for the contour look, drawn in the shader from each point's height, so they
+  // stay one pixel sharp at any zoom: every 20 m, bolder every 100 m (same as the ground near the cities).
+  const uniforms = { uContour: { value: 0 } };
+  mat.userData.contour = uniforms.uContour;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uContour = uniforms.uContour;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vRelief;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRelief = position.y;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uContour;
+varying float vRelief;
+float contourLine(float h, float interval, float width) {
+  float t = h / interval;
+  float w = fwidth(t);
+  float d = abs(fract(t - 0.5) - 0.5) / max(w, 1e-4); // pixels from the nearest line
+  float room = 1.0 - smoothstep(0.15, 0.35, w);         // fade lines that crowd together
+  return (1.0 - smoothstep(width * 0.5, width * 0.5 + 0.8, d)) * room * step(interval * 0.5, h);
+}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+if (uContour > 0.5) {
+  float a = max(contourLine(vRelief, 20.0, 1.2) * 0.45, contourLine(vRelief, 100.0, 2.0) * 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.502, 0.361, 0.235), a);
+}`,
+      );
+  };
+  return new THREE.Mesh(geo, mat);
+}
+
+/** Turns the contour lines on a mountain built by mountainMesh on or off. */
+export function setMountainContours(mesh: THREE.Mesh, on: boolean) {
+  const u = (mesh.material as THREE.Material).userData.contour as { value: number } | undefined;
+  if (u) u.value = on ? 1 : 0;
 }

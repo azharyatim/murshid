@@ -262,6 +262,18 @@ export function reliefOf(t255: number) {
 }
 
 /**
+ * Contour lines for the contour look (owner, 11 Dec 2026: "I want to try contour map for the app").
+ * Heights in metres above the local valley floor; width in texture pixels.
+ */
+export interface ContourStyle {
+  minor: number;
+  index: number;
+  width: number;
+}
+/** Contour line colour: a warm brown, as on printed topographic maps. */
+const CONTOUR_RGB = [128, 92, 60];
+
+/**
  * The smooth look (owner, 10 Dec 2026: "change the entire map from paper cut to the smooth one").
  * Same real heights as the paper map, but instead of flat stacked layers each pixel gets a colour
  * that runs smoothly through the paper palette by height, and hill shading lit from the north-west
@@ -275,6 +287,7 @@ export async function paintSmooth(
   th: number,
   fade: boolean,
   shadeBlur: number,
+  contours?: ContourStyle,
 ): Promise<HTMLCanvasElement> {
   const col = new Float32Array(tw);
   for (let px = 0; px < tw; px++) {
@@ -287,6 +300,8 @@ export async function paintSmooth(
     row[py] = ((terrainZ(latOf(z)) - grid.z) / grid.h) * grid.nz - 0.5;
   }
   const { nx, nz } = grid;
+  const dCol = tw > 1 ? (col[tw - 1] - col[0]) / (tw - 1) : 1; // stored cells per texture pixel
+  const dRow = th > 1 ? (row[th - 1] - row[0]) / (th - 1) : 1;
   // Shading per stored cell (central differences), then interpolated per pixel: smooth, no facets.
   const cellW = grid.w / nx, cellH = grid.h / nz;
   const L = [-1, 1.3, -1];
@@ -340,10 +355,32 @@ export async function paintSmooth(
         const lo = RELIEF_EDGES[i], hi = RELIEF_EDGES[i + 1] ?? lo + 400;
         const f = Math.min(1, (rel - lo) / (hi - lo));
         const c0 = BAND_RGB[Math.min(BAND_RGB.length - 1, 4 + i)], c1 = BAND_RGB[Math.min(BAND_RGB.length - 1, 5 + i)];
-        const sh = bil(shade);
+        // The contour look keeps half the hill shading, so the lines lead.
+        const sh = contours ? 1 + (bil(shade) - 1) * 0.5 : bil(shade);
         r = (c0[0] + (c1[0] - c0[0]) * f) * sh;
         g = (c0[1] + (c1[1] - c0[1]) * f) * sh;
         b = (c0[2] + (c1[2] - c0[2]) * f) * sh;
+        if (contours) {
+          // Contour lines on the lightly smoothed heights. The slope in metres per texture
+          // pixel turns "metres from the nearest line" into "pixels from the line".
+          const hc = bil(S);
+          const gx = ((S[k + 1] - S[k]) * (1 - fy) + (S[k + nx + 1] - S[k + nx]) * fy) * dCol;
+          const gy = ((S[k + nx] - S[k]) * (1 - fx) + (S[k + nx + 1] - S[k + 1]) * fx) * dRow;
+          const slope = Math.max(1e-3, Math.hypot(gx, gy));
+          const line = (interval: number, width: number) => {
+            if (hc < interval * 0.5) return 0; // no line on the valley floor itself
+            const t = hc / interval;
+            const m = Math.abs(t - Math.round(t)) * interval; // metres from the nearest line
+            const px = m / slope;
+            // Lines closer together than a few pixels fade out instead of merging into a smudge.
+            const room = smoothstep(2.5, 5, interval / slope);
+            return (1 - smoothstep(width * 0.5, width * 0.5 + 0.8, px)) * room;
+          };
+          const a = Math.max(line(contours.minor, contours.width) * 0.45, line(contours.index, contours.width * 1.7) * 0.8);
+          r += (CONTOUR_RGB[0] - r) * a;
+          g += (CONTOUR_RGB[1] - g) * a;
+          b += (CONTOUR_RGB[2] - b) * a;
+        }
       }
       const gr = (rnd() - 0.5) * 3;
       d[id * 4] = clamp(r + gr);

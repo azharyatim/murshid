@@ -231,6 +231,14 @@ After a Terraces vs Smooth trial on Jabal Uhud, the owner said: "I like the smoo
 - **Why close-ups can look soft**: the heights are Copernicus 30 m data. Closer than about 3 km across the screen they get stretched and look soft, so jumping to a mountain frames it whole (`focusDistance` in App.tsx). Sharper close-ups would need finer elevation data, which we don't have.
 - Jabal al-Rahmah is only about 80 m high above the plain, so it shows as a low bump.
 
+## Contour trial (11 Dec 2026)
+
+The owner wrote: "I want to try contour map for the app". A TEMPORARY Smooth / Contour switch sits at the bottom left (`.look-trial` in App.tsx and styles.css; remove once the owner chooses). `?ground=contour` opens in the contour look.
+
+- Ground: same heights and colours as the smooth look, half the hill shading, brown contour lines every 20 m with a bolder line every 100 m near the cities, and every 100 m / 500 m on the wide region map (`ContourStyle` in papercut.ts, `CONTOURS` in CityScene). Heights are above the local valley floor, not above sea level, so the lines are not true altitudes.
+- 3D mountains draw their own lines in the shader (`setMountainContours` in mountains.ts). In the contour look they rise only within 14 km, because further out their lines thin away and they showed as plain squares.
+- Switching repaints the ground images already painted (`setGroundLook`), nearest first; it takes a moment on a phone.
+
 ## Later feature ideas from the owner (not scheduled)
 
 - **Hotels.** Colour hotels differently, and let a pilgrim find their own hotel and see the walking route to the Haram. In the current export 158 of 413 outlines are tagged as hotels (127 named); unmarked buildings may be hotels too, so this must be labelled as incomplete.

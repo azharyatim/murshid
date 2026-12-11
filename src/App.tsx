@@ -839,7 +839,9 @@ export function App() {
               {step ? step.summary : 'Tap a number on the map or below to see where a step takes place.'}
             </p>
           )}
-          <ol className="stepper" aria-label="Steps">
+          {/* The Umrah steps row belongs to the guide, not to a place's sheet (owner, 11 Dec 2026). */}
+          {!place && (
+            <ol className="stepper" aria-label="Steps">
             {STEPS.map((s) => (
               <li key={s.n}>
                 <button
@@ -854,7 +856,8 @@ export function App() {
                 </button>
               </li>
             ))}
-          </ol>
+            </ol>
+          )}
         </div>
       </main>
     </div>

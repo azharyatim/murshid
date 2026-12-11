@@ -240,6 +240,14 @@ The owner tried a contour look, then asked: "when the zoom is far out, only show
 - Sharper: `bake-smooth.mjs` no longer smooths the ground (one-cell minimum only, for buildings), and the shading uses the unsmoothed heights.
 - 3D mountains: coloured, shaded and lined from heights above the map's own valley floor (`mountain-*-map.png`, from `bake-mountain.mjs`), so they match the ground at their edges. Their shape still uses the nearby floor (`mountain-*.png`). They show only while the smooth look is on (within about 18 km).
 
+## Buildings at the places (11 Dec 2026)
+
+The owner asked to show each place's details like the two cities' buildings and downloaded an Overpass export (query: project files `osm-queries/place-buildings.overpassql`; saved as `data/raw/places-buildings.json`, gitignored). `node scripts/bake-places.mjs` writes `public/data/places-buildings.json` in scene coordinates.
+
+- About 2,700 outlines: Mina 2,553 (camp blocks), Arafah 51, Quba 50, Jabal al-Rumah 14, Masjid Aisha 8, Jabal al-Nur 6, Jabal al-Rahmah 3 (more fall in Arafah's group), one each at the date farm, Muzdalifah and Jabal Thawr. Al-Ghamamah's are already in the Madinah city file, so none are added there.
+- Almost every height is an ESTIMATE (OSM has none): 4 m at the Hajj sites, 12 m in Madinah, hotels at least 30 m. Mosques use the mosque colour.
+- Shown at full height within 18 km of each place while the smooth look shows (`loadPlaceBuildings` in CityScene); on a 3D mountain they stand on its slope. No roads drawn yet, and no grow animation.
+
 ## Later feature ideas from the owner (not scheduled)
 
 - **Hotels.** Colour hotels differently, and let a pilgrim find their own hotel and see the walking route to the Haram. In the current export 158 of 413 outlines are tagged as hotels (127 named); unmarked buildings may be hotels too, so this must be labelled as incomplete.

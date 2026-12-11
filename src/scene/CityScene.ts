@@ -310,6 +310,7 @@ export class CityScene {
   private pins: Pin[] = [];
   // 3D mountain trial (owner, 10 Dec 2026): see src/scene/mountains.ts.
   private mountainLook: MountainLook = 'off';
+  private placeBuildings: { mesh: THREE.Mesh; centre: THREE.Vector3 }[] = [];
   private mountains: { meta: MountainMeta; relief: Float32Array; mapRelief: Float32Array; group: THREE.Group; centre: THREE.Vector3; mesh?: THREE.Mesh }[] = [];
   private mountainsLoad: Promise<void> | null = null;
   private smoothMeta: Promise<Record<string, { x: number; z: number; half: number; n: number; metresScale: number }>> | null = null;
@@ -773,6 +774,55 @@ export class CityScene {
       console.error('Could not load the terrain', e);
     }
     p.regionDone = true;
+    void this.loadPlaceBuildings();
+  }
+
+  /**
+   * Buildings around the places outside the two city maps (owner, 11 Dec 2026), from
+   * scripts/bake-places.mjs. Each place's buildings are one mesh, shown at full height close
+   * in, where the smooth look shows. Most heights are estimates. On a 3D mountain they stand on
+   * its slope.
+   */
+  private async loadPlaceBuildings() {
+    try {
+      const data = await fetch(`${import.meta.env.BASE_URL}data/places-buildings.json`).then((r) => r.json());
+      this.mountainsLoad ??= this.loadMountains();
+      await this.mountainsLoad;
+      const colour: Record<string, string> = { m: PAPER_OWNER.mosque, h: PAPER_TYPE_COLOUR.h, o: PAPER_TYPE_COLOUR.o };
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      for (const place of Object.values(data.places) as { x: number; z: number; buildings: { h: number; c: string; ring: number[] }[] }[]) {
+        if (!place.buildings.length) continue;
+        const city = { buildings: place.buildings.map((b) => ({ kind: 'building', h: b.h, c: b.c, rings: [b.ring] })) } as unknown as CityData;
+        const base = (b: { rings: number[][] }) => {
+          const r = b.rings[0];
+          let x = 0, z = 0;
+          for (let i = 0; i < r.length; i += 2) {
+            x += r[i];
+            z += r[i + 1];
+          }
+          let top = 0;
+          for (const m of this.mountains) top = Math.max(top, reliefAt(m.relief, m.meta, (x * 2) / r.length, (z * 2) / r.length));
+          return top;
+        };
+        const geo = paperBuildingGeometry(
+          city,
+          (b) => colour[(b as unknown as { c: string }).c] ?? PAPER_TYPE_COLOUR.o,
+          (b) => {
+            const y = base(b);
+            return [y, y + b.h];
+          },
+        );
+        if (!geo) continue;
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.visible = false;
+        this.scene.add(mesh);
+        this.flatLayers.push({ obj: mesh, level: 3 });
+        this.placeBuildings.push({ mesh, centre: new THREE.Vector3(place.x, 0, place.z) });
+      }
+      this.needsRender = true;
+    } catch (e) {
+      console.error('Could not load the place buildings', e);
+    }
   }
 
   private paperTexture(cv: HTMLCanvasElement) {
@@ -880,6 +930,14 @@ export class CityScene {
     if (contour !== CONTOUR_FADE.value) {
       CONTOUR_FADE.value = contour;
       this.needsRender = true;
+    }
+    // Buildings at the places: shown close in, with the smooth look.
+    for (const b of this.placeBuildings) {
+      const show = contour < 1 && cam.distanceTo(b.centre) < CONTOUR_FULL;
+      if (b.mesh.visible !== show) {
+        b.mesh.visible = show;
+        this.needsRender = true;
+      }
     }
     // Mountains: shown close in, where they are big enough to read.
     for (const m of this.mountains) {

@@ -32,6 +32,8 @@ import {
   loadRelief,
   reliefFromPaper,
   contourData,
+  paintRoadMap,
+  type RoadMapData,
   smoothstep,
   TERRAIN_REGION_LATLON,
   worldRect,
@@ -761,7 +763,7 @@ export class CityScene {
         mat.map = this.paperTexture(await paintSmooth(R, meta.region, rect, tw, th, false, 1, false));
         // Half the image's size is plenty for lines every 100 m and the wide view's shading.
         const cw = Math.round(tw / 2), ch = Math.round(th / 2);
-        addGroundContours(mat, heightTexture(contourData(R, meta.region, rect, cw, ch, 2, 1), cw, ch), CONTOURS.region.minor, CONTOURS.region.major);
+        addGroundContours(mat, heightTexture(contourData(R, meta.region, rect, cw, ch, 2, 1), cw, ch), CONTOURS.region.minor, CONTOURS.region.major, true);
       } else {
         mat.map = this.paperTexture(await paintPaper(heights, meta.region, rect, tw, th, 2, false));
       }
@@ -854,6 +856,20 @@ export class CityScene {
     this.needsRender = true;
   }
 
+  private roadMaps = new Map<string, Promise<RoadMapData>>();
+  /** The road map data for one city (scripts/bake-roads.mjs), loaded once. */
+  private roadMap(key: string) {
+    let p = this.roadMaps.get(key);
+    if (!p) {
+      p = fetch(`${import.meta.env.BASE_URL}data/roads-${key}.json`).then((r) => {
+        if (!r.ok) throw new Error(`roads-${key}: ${r.status}`);
+        return r.json();
+      });
+      this.roadMaps.set(key, p);
+    }
+    return p;
+  }
+
   private async paintPatch(c: PaperCity, pt: PaperPatch, m: { x: number; z: number; half: number; n: number }) {
     const p = this.paper!;
     const base = `${import.meta.env.BASE_URL}data/`;
@@ -871,7 +887,12 @@ export class CityScene {
         // The finer files need no smoothing for the shading (owner, 11 Dec 2026: "sharper").
         // Colours only: the shading (unsmoothed, from these finer files) and the contour lines
         // are added in the shader (owner, 11 Dec 2026: "can the smooth version be sharper?").
-        pt.mat.map = this.paperTexture(await paintSmooth(rel, grid, world, size, size, true, 0, false));
+        // Close in, the road map (owner, 11 Dec 2026); the smooth colours only if it fails to load.
+        const roads = await this.roadMap(pt.file.split('-')[0]).catch((e) => {
+          console.error('Could not load the road map', e);
+          return null;
+        });
+        pt.mat.map = this.paperTexture(roads ? await paintRoadMap(roads, world, size, size) : await paintSmooth(rel, grid, world, size, size, true, 0, false));
         const ct = pt.half > 4000 ? CONTOURS.mid : CONTOURS.patch;
         addGroundContours(pt.mat, heightTexture(contourData(rel, grid, world, ct.size, ct.size, 1, 0), ct.size, ct.size), ct.minor, ct.major);
         this.needsRender = true;

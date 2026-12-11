@@ -248,6 +248,14 @@ The owner asked to show each place's details like the two cities' buildings and 
 - Almost every height is an ESTIMATE (OSM has none): 4 m at the Hajj sites, 12 m in Madinah, hotels at least 30 m. Mosques use the mosque colour.
 - Shown at full height within 18 km of each place while the smooth look shows (`loadPlaceBuildings` in CityScene); on a 3D mountain they stand on its slope. No roads drawn yet, and no grow animation.
 
+## Road map close in (11 Dec 2026)
+
+The owner still didn't "feel" the smooth look and chose our own drawn road map over live tiles (the preview page blocks images from other sites; OpenFreeMap was the free tile option offered). Streets come from the owner's Overpass export (project files `osm-queries/road-map.overpassql`, saved as `data/raw/road-map.json`, gitignored); `node scripts/bake-roads.mjs` writes `public/data/roads-makkah.json` and `roads-madinah.json` (16 km around each mosque).
+
+- `paintRoadMap` in papercut.ts paints each city's ground patches (8 km and 32 km squares): paper, farms, parks, water, cemeteries, then streets with a warm edge, main roads in gold. Colours in `ROAD_MAP` are PLACEHOLDERS for the owner.
+- The wide region map and the 3D mountains show plain paper close in. All layers keep soft hill shading (35%). Far out it is still contour lines only.
+- The smooth colours remain only as a fallback if the road file fails to load.
+
 ## Later feature ideas from the owner (not scheduled)
 
 - **Hotels.** Colour hotels differently, and let a pilgrim find their own hotel and see the walking route to the Haram. In the current export 158 of 413 outlines are tagged as hotels (127 named); unmarked buildings may be hotels too, so this must be labelled as incomplete.

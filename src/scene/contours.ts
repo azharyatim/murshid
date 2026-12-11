@@ -32,15 +32,19 @@ float contourLine(float h, float interval, float width) {
   float room = 1.0 - smoothstep(0.18, 0.4, w);          // lines that crowd together fade instead of smudging
   return (1.0 - smoothstep(width * 0.5, width * 0.5 + 0.9, d)) * room * step(interval * 0.5, h);
 }
-// Close in: the smooth look (band colours and hill shading). Far out (owner, 11 Dec 2026: "the
-// smooth version is hidden when it's zoomed out far"): plain paper with the contour lines alone.
+// Close in: the road map (owner, 11 Dec 2026: "swap the smooth map with a road map"), with soft
+// hill shading so the mountains still read. Plain layers (the wide region map and the 3D
+// mountains, which have no streets) show plain paper there. Far out (owner: "the smooth version is
+// hidden when it's zoomed out far"): plain paper with the contour lines alone, no shading.
 // The shading was worked out for screen colours, so it is turned into light (power 2.2) here.
 // A shading below 0 marks water, which keeps its own colour.
-vec3 withContours(vec3 c, float h, float shade, float minor, float major) {
+vec3 withContours(vec3 c, float h, float shade, float minor, float major, float plain) {
   float land = smoothstep(0.0, 0.5, shade);
-  vec3 smoothLook = c * pow(max(mix(1.0, shade, land), 0.0), 2.2);
-  if (uContour <= 0.0) return smoothLook;
-  c = mix(smoothLook, mix(c, uPaper, land), uContour);
+  vec3 base = mix(c, uPaper, land * plain);
+  float soft = 1.0 + (mix(1.0, shade, land) - 1.0) * 0.35;
+  vec3 near = base * pow(max(soft, 0.0), 2.2);
+  if (uContour <= 0.0) return near;
+  c = mix(near, mix(c, uPaper, land), uContour);
   float a = max(contourLine(h, minor, 1.1) * 0.5, contourLine(h, major, 1.8) * 0.85);
   return mix(c, ${LINE}, a * uContour);
 }`;
@@ -49,7 +53,7 @@ vec3 withContours(vec3 c, float h, float shade, float minor, float major) {
  * Adds contour lines to a ground image's material. `heights` is a float texture lined up with
  * the material's own image (see contourHeights in papercut.ts).
  */
-export function addGroundContours(mat: THREE.MeshBasicMaterial, heights: THREE.Texture, minor: number, major: number) {
+export function addGroundContours(mat: THREE.MeshBasicMaterial, heights: THREE.Texture, minor: number, major: number, plain = false) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uContour = CONTOUR_FADE;
     sh.uniforms.uPaper = PAPER;
@@ -61,11 +65,11 @@ export function addGroundContours(mat: THREE.MeshBasicMaterial, heights: THREE.T
         `#include <map_fragment>
 #ifdef USE_MAP
 vec2 hs = texture2D(uHeights, vMapUv).rg;
-diffuseColor.rgb = withContours(diffuseColor.rgb, hs.r, hs.g, ${minor.toFixed(1)}, ${major.toFixed(1)});
+diffuseColor.rgb = withContours(diffuseColor.rgb, hs.r, hs.g, ${minor.toFixed(1)}, ${major.toFixed(1)}, ${plain ? '1.0' : '0.0'});
 #endif`,
       );
   };
-  mat.customProgramCacheKey = () => `ground-contours-${minor}-${major}`;
+  mat.customProgramCacheKey = () => `ground-contours-${minor}-${major}-${plain}`;
   mat.needsUpdate = true;
 }
 
@@ -82,7 +86,7 @@ export function addMountainContours(mat: THREE.MeshBasicMaterial) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMap = aMap;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vMap;${CONTOUR_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = withContours(diffuseColor.rgb, vMap.x, vMap.y, 20.0, 100.0);');
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = withContours(diffuseColor.rgb, vMap.x, vMap.y, 20.0, 100.0, 1.0);');
   };
   mat.customProgramCacheKey = () => 'mountain-contours';
 }

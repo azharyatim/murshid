@@ -474,3 +474,86 @@ export function contourData(
   }
   return out;
 }
+
+/** Road map data from scripts/bake-roads.mjs: flat [x, z, x, z, ...] lines in scene metres. */
+export interface RoadMapData {
+  roads: Record<'m' | 'p' | 's' | 'r' | 'v' | 'w', number[][]>;
+  areas: Record<'water' | 'green' | 'farm' | 'cemetery', number[][]>;
+}
+
+/**
+ * Road map colours (owner, 11 Dec 2026: "swap the smooth map with a road map"). PLACEHOLDER
+ * choices in Murshid's paper palette, for the owner to adjust: the valley-floor paper, white
+ * streets with a warm edge, main roads in light gold, parks and farms in sage, water in the
+ * map's own teal.
+ */
+export const ROAD_MAP = {
+  paper: PAPER_OWNER.ground1,
+  areas: { farm: '#DCDDB2', green: '#CCD8A6', cemetery: '#E2D8C2', water: '#9CC4C2' },
+  edge: '#D2BF9C',
+  // Class: [width in metres, least width in image pixels, fill]
+  roads: {
+    v: [4, 0.6, '#FBF6EC'],
+    w: [5, 0.8, '#F6EFE2'],
+    r: [6, 0.9, '#FFFDF8'],
+    s: [10, 1.4, '#FFFDF8'],
+    p: [13, 1.8, '#FBE6B4'],
+    m: [18, 2.2, '#F3C886'],
+  } as Record<string, [number, number, string]>,
+};
+
+/** Paints the road map for a square of the scene, with an edge fade like the ground patches. */
+export async function paintRoadMap(data: RoadMapData, world: { x0: number; z0: number; x1: number; z1: number }, tw: number, th: number): Promise<HTMLCanvasElement> {
+  const cv = document.createElement('canvas');
+  cv.width = tw;
+  cv.height = th;
+  const cx = cv.getContext('2d')!;
+  const sx = tw / (world.x1 - world.x0), sz = th / (world.z1 - world.z0);
+  const mpp = 1 / sx; // metres per image pixel
+  const path = (pts: number[], close: boolean) => {
+    cx.moveTo((pts[0] - world.x0) * sx, (pts[1] - world.z0) * sz);
+    for (let i = 2; i < pts.length; i += 2) cx.lineTo((pts[i] - world.x0) * sx, (pts[i + 1] - world.z0) * sz);
+    if (close) cx.closePath();
+  };
+  cx.fillStyle = ROAD_MAP.paper;
+  cx.fillRect(0, 0, tw, th);
+  for (const kind of ['farm', 'green', 'cemetery', 'water'] as const) {
+    cx.beginPath();
+    for (const a of data.areas[kind]) path(a, true);
+    cx.fillStyle = ROAD_MAP.areas[kind];
+    cx.fill('evenodd');
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  cx.lineCap = 'round';
+  cx.lineJoin = 'round';
+  const order = ['v', 'w', 'r', 's', 'p', 'm'] as const;
+  // Edges first, then the fills on top, so crossings join cleanly.
+  for (const pass of ['edge', 'fill'] as const) {
+    for (const cls of order) {
+      const [metres, least, fill] = ROAD_MAP.roads[cls];
+      const w = Math.max(least, metres / mpp);
+      cx.beginPath();
+      for (const l of data.roads[cls]) path(l, false);
+      if (pass === 'edge') {
+        cx.strokeStyle = ROAD_MAP.edge;
+        cx.lineWidth = w + Math.max(1, 2 / mpp);
+      } else {
+        cx.strokeStyle = fill;
+        cx.lineWidth = w;
+      }
+      cx.stroke();
+    }
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  // Fade the square's edges into the layer below, as the ground patches do.
+  const img = cx.getImageData(0, 0, tw, th);
+  const d = img.data;
+  await inSlices(th, (py) => {
+    for (let px = 0; px < tw; px++) {
+      const dd = Math.max(Math.abs(px - tw / 2) / (tw / 2), Math.abs(py - th / 2) / (th / 2));
+      d[(py * tw + px) * 4 + 3] = 255 * (1 - smoothstep(0.6, 0.98, dd));
+    }
+  });
+  cx.putImageData(img, 0, 0);
+  return cv;
+}

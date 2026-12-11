@@ -6,9 +6,13 @@
 // Heights are metres above the local valley floor (as everywhere on this map), not above sea
 // level, so a line is not a true altitude.
 import * as THREE from 'three';
+import { BAND_COLOURS } from './papercut';
 
 /** 0 = smooth look only, 1 = contour lines fully shown. Shared by every material below. */
 export const CONTOUR_FADE = { value: 0 };
+
+/** The plain paper colour of the contour look: the map's valley-floor colour. */
+const PAPER = { value: new THREE.Color(BAND_COLOURS[4]) };
 
 /** Camera distances (m) where the lines start to fade in, and where they are fully shown. */
 export const CONTOUR_START = 12_000;
@@ -20,6 +24,7 @@ const LINE = 'vec3(0.502, 0.361, 0.235)';
 /** GLSL: how much of a line (0..1) sits at this pixel, for lines every `interval` metres. */
 const CONTOUR_GLSL = `
 uniform float uContour;
+uniform vec3 uPaper;
 float contourLine(float h, float interval, float width) {
   float t = h / interval;
   float w = fwidth(t);
@@ -27,12 +32,15 @@ float contourLine(float h, float interval, float width) {
   float room = 1.0 - smoothstep(0.18, 0.4, w);          // lines that crowd together fade instead of smudging
   return (1.0 - smoothstep(width * 0.5, width * 0.5 + 0.9, d)) * room * step(interval * 0.5, h);
 }
-// Hill shading (1 = flat ground), softened as the contour lines come in so the lines lead.
+// Close in: the smooth look (band colours and hill shading). Far out (owner, 11 Dec 2026: "the
+// smooth version is hidden when it's zoomed out far"): plain paper with the contour lines alone.
 // The shading was worked out for screen colours, so it is turned into light (power 2.2) here.
+// A shading below 0 marks water, which keeps its own colour.
 vec3 withContours(vec3 c, float h, float shade, float minor, float major) {
-  float s = mix(shade, 1.0 + (shade - 1.0) * 0.4, uContour);
-  c *= pow(max(s, 0.0), 2.2);
-  if (uContour <= 0.0) return c;
+  float land = smoothstep(0.0, 0.5, shade);
+  vec3 smoothLook = c * pow(max(mix(1.0, shade, land), 0.0), 2.2);
+  if (uContour <= 0.0) return smoothLook;
+  c = mix(smoothLook, mix(c, uPaper, land), uContour);
   float a = max(contourLine(h, minor, 1.1) * 0.5, contourLine(h, major, 1.8) * 0.85);
   return mix(c, ${LINE}, a * uContour);
 }`;
@@ -44,6 +52,7 @@ vec3 withContours(vec3 c, float h, float shade, float minor, float major) {
 export function addGroundContours(mat: THREE.MeshBasicMaterial, heights: THREE.Texture, minor: number, major: number) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uContour = CONTOUR_FADE;
+    sh.uniforms.uPaper = PAPER;
     sh.uniforms.uHeights = { value: heights };
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uHeights;${CONTOUR_GLSL}`)
@@ -67,6 +76,7 @@ diffuseColor.rgb = withContours(diffuseColor.rgb, hs.r, hs.g, ${minor.toFixed(1)
 export function addMountainContours(mat: THREE.MeshBasicMaterial) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uContour = CONTOUR_FADE;
+    sh.uniforms.uPaper = PAPER;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aMap;\nvarying vec2 vMap;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMap = aMap;');

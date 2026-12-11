@@ -467,7 +467,9 @@ export function contourData(
       const i0 = Math.floor(u), fx = u - i0, k = j0 * nx + i0;
       const bil = (a: Float32Array) => (a[k] * (1 - fx) + a[k + 1] * fx) * (1 - fy) + (a[k + nx] * (1 - fx) + a[k + nx + 1] * fx) * fy;
       out[(py * w + px) * 2] = bil(S);
-      out[(py * w + px) * 2 + 1] = bil(shade);
+      // Water is marked with a shading of -1, so the contour look can leave the sea its colour.
+      const wet = R[k] < 0 && R[k + 1] < 0 && R[k + nx] < 0 && R[k + nx + 1] < 0;
+      out[(py * w + px) * 2 + 1] = wet ? -1 : R[k] < 0 || R[k + 1] < 0 || R[k + nx] < 0 || R[k + nx + 1] < 0 ? 0 : bil(shade);
     }
   }
   return out;

@@ -236,7 +236,7 @@ After a Terraces vs Smooth trial on Jabal Uhud, the owner said: "I like the smoo
 The owner tried a contour look, then asked: "when the zoom is far out, only show the contour map, when it closes in, replace the contour with the smooth version, can the smooth version be sharper?" So there is no switch:
 
 - Contour lines are drawn in the graphics shader (`src/scene/contours.ts`) from a small height-and-shading texture per ground image (`contourData` in papercut.ts). They fade in between 12 km and 18 km camera distance (`CONTOUR_START`, `CONTOUR_FULL`); the opening 23 km view is all contour. Lines every 20 m with a bolder one every 100 m near the cities, every 100 m / 500 m on the region map. Heights are above the local valley floor, not sea level.
-- Hill shading moved into the shader too, so it softens as the lines come in. The ground image now holds colours only.
+- Far out the smooth look is hidden completely (owner: "I meant the smooth version is hidden when it's zoom out far"): plain valley-floor paper (#ECDEC4) with the lines alone; the sea keeps its colour. Hill shading moved into the shader, so it fades with the colours. The ground image holds colours only.
 - Sharper: `bake-smooth.mjs` no longer smooths the ground (one-cell minimum only, for buildings), and the shading uses the unsmoothed heights.
 - 3D mountains: coloured, shaded and lined from heights above the map's own valley floor (`mountain-*-map.png`, from `bake-mountain.mjs`), so they match the ground at their edges. Their shape still uses the nearby floor (`mountain-*.png`). They show only while the smooth look is on (within about 18 km).
 

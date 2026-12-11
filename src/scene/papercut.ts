@@ -262,18 +262,6 @@ export function reliefOf(t255: number) {
 }
 
 /**
- * Contour lines for the contour look (owner, 11 Dec 2026: "I want to try contour map for the app").
- * Heights in metres above the local valley floor; width in texture pixels.
- */
-export interface ContourStyle {
-  minor: number;
-  index: number;
-  width: number;
-}
-/** Contour line colour: a warm brown, as on printed topographic maps. */
-const CONTOUR_RGB = [128, 92, 60];
-
-/**
  * The smooth look (owner, 10 Dec 2026: "change the entire map from paper cut to the smooth one").
  * Same real heights as the paper map, but instead of flat stacked layers each pixel gets a colour
  * that runs smoothly through the paper palette by height, and hill shading lit from the north-west
@@ -287,7 +275,7 @@ export async function paintSmooth(
   th: number,
   fade: boolean,
   shadeBlur: number,
-  contours?: ContourStyle,
+  shaded = true,
 ): Promise<HTMLCanvasElement> {
   const col = new Float32Array(tw);
   for (let px = 0; px < tw; px++) {
@@ -300,29 +288,9 @@ export async function paintSmooth(
     row[py] = ((terrainZ(latOf(z)) - grid.z) / grid.h) * grid.nz - 0.5;
   }
   const { nx, nz } = grid;
-  const dCol = tw > 1 ? (col[tw - 1] - col[0]) / (tw - 1) : 1; // stored cells per texture pixel
-  const dRow = th > 1 ? (row[th - 1] - row[0]) / (th - 1) : 1;
   // Shading per stored cell (central differences), then interpolated per pixel: smooth, no facets.
   const cellW = grid.w / nx, cellH = grid.h / nz;
-  const L = [-1, 1.3, -1];
-  const ll = Math.hypot(...L);
-  const Ly = L[1] / ll;
-  // Heights from the paper map's one-byte files come in steps of about 6 m, which would show
-  // as ripples in the shading, so those are smoothed a little; the finer files hardly need it.
-  const S = blur(R.map((v) => Math.max(0, v)), nx, nz, shadeBlur);
-  const shade = new Float32Array(nx * nz);
-  const EXAG = 1.6; // slopes read a little stronger than life, as on a printed relief map
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
-      const at = (ii: number, jj: number) => S[Math.min(nz - 1, Math.max(0, jj)) * nx + Math.min(nx - 1, Math.max(0, ii))];
-      const dx = ((at(i + 1, j) - at(i - 1, j)) / (2 * cellW)) * EXAG;
-      const dz = ((at(i, j + 1) - at(i, j - 1)) / (2 * cellH)) * EXAG;
-      // Normal of the surface y = h(x, z) is (-dx, 1, -dz).
-      const n = Math.hypot(dx, 1, dz);
-      const lit = ((-dx * L[0]) / ll + Ly - (dz * L[2]) / ll) / n;
-      shade[j * nx + i] = Math.min(1.18, Math.max(0.55, 1 + 1.4 * (lit - Ly)));
-    }
-  }
+  const shade = shaded ? shadeOf(R, nx, nz, cellW, cellH, shadeBlur) : null;
   const cv = document.createElement('canvas');
   cv.width = tw;
   cv.height = th;
@@ -355,32 +323,10 @@ export async function paintSmooth(
         const lo = RELIEF_EDGES[i], hi = RELIEF_EDGES[i + 1] ?? lo + 400;
         const f = Math.min(1, (rel - lo) / (hi - lo));
         const c0 = BAND_RGB[Math.min(BAND_RGB.length - 1, 4 + i)], c1 = BAND_RGB[Math.min(BAND_RGB.length - 1, 5 + i)];
-        // The contour look keeps half the hill shading, so the lines lead.
-        const sh = contours ? 1 + (bil(shade) - 1) * 0.5 : bil(shade);
+        const sh = shade ? bil(shade) : 1;
         r = (c0[0] + (c1[0] - c0[0]) * f) * sh;
         g = (c0[1] + (c1[1] - c0[1]) * f) * sh;
         b = (c0[2] + (c1[2] - c0[2]) * f) * sh;
-        if (contours) {
-          // Contour lines on the lightly smoothed heights. The slope in metres per texture
-          // pixel turns "metres from the nearest line" into "pixels from the line".
-          const hc = bil(S);
-          const gx = ((S[k + 1] - S[k]) * (1 - fy) + (S[k + nx + 1] - S[k + nx]) * fy) * dCol;
-          const gy = ((S[k + nx] - S[k]) * (1 - fx) + (S[k + nx + 1] - S[k + 1]) * fx) * dRow;
-          const slope = Math.max(1e-3, Math.hypot(gx, gy));
-          const line = (interval: number, width: number) => {
-            if (hc < interval * 0.5) return 0; // no line on the valley floor itself
-            const t = hc / interval;
-            const m = Math.abs(t - Math.round(t)) * interval; // metres from the nearest line
-            const px = m / slope;
-            // Lines closer together than a few pixels fade out instead of merging into a smudge.
-            const room = smoothstep(2.5, 5, interval / slope);
-            return (1 - smoothstep(width * 0.5, width * 0.5 + 0.8, px)) * room;
-          };
-          const a = Math.max(line(contours.minor, contours.width) * 0.45, line(contours.index, contours.width * 1.7) * 0.8);
-          r += (CONTOUR_RGB[0] - r) * a;
-          g += (CONTOUR_RGB[1] - g) * a;
-          b += (CONTOUR_RGB[2] - b) * a;
-        }
       }
       const gr = (rnd() - 0.5) * 3;
       d[id * 4] = clamp(r + gr);
@@ -461,5 +407,68 @@ export async function loadRelief(url: string, scale: number): Promise<Float32Arr
   cv.width = cv.height = 1;
   const out = new Float32Array(w * h);
   for (let i = 0; i < out.length; i++) out[i] = (rgba[i * 4] * 256 + rgba[i * 4 + 1]) / scale;
+  return out;
+}
+
+/**
+ * Hill shading per stored cell, lit from the north-west (the direction of the paper's own card
+ * shadows): 1 on flat ground, brighter on slopes facing the light, darker facing away.
+ */
+export function shadeOf(R: Float32Array, nx: number, nz: number, cellW: number, cellH: number, smooth: number) {
+  const L = [-1, 1.3, -1];
+  const ll = Math.hypot(...L);
+  const Ly = L[1] / ll;
+  // Heights from the paper map's one-byte files come in steps of about 6 m, which would show
+  // as ripples in the shading, so those are smoothed a little; the finer files need none.
+  const S = smooth > 0 ? blur(R.map((v) => Math.max(0, v)), nx, nz, smooth) : R.map((v) => Math.max(0, v));
+  const shade = new Float32Array(nx * nz);
+  const EXAG = 1.6; // slopes read a little stronger than life, as on a printed relief map
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const at = (ii: number, jj: number) => S[Math.min(nz - 1, Math.max(0, jj)) * nx + Math.min(nx - 1, Math.max(0, ii))];
+      const dx = ((at(i + 1, j) - at(i - 1, j)) / (2 * cellW)) * EXAG;
+      const dz = ((at(i, j + 1) - at(i, j - 1)) / (2 * cellH)) * EXAG;
+      // Normal of the surface y = h(x, z) is (-dx, 1, -dz).
+      const n = Math.hypot(dx, 1, dz);
+      const lit = ((-dx * L[0]) / ll + Ly - (dz * L[2]) / ll) / n;
+      shade[j * nx + i] = Math.min(1.18, Math.max(0.64, 1 + 1.25 * (lit - Ly)));
+    }
+  }
+  return shade;
+}
+
+/**
+ * Heights (for the contour lines) and hill shading for a ground image, as pairs (owner, 11 Dec 2026:
+ * contour lines when zoomed out, the smooth look when zoomed in). Resampled onto a w x h grid lined
+ * up with the ground image (row 0 is the south edge, as a texture is read). The heights are lightly
+ * smoothed so the lines run cleanly; water and the valley floor are 0. The shading is applied in
+ * the shader, so it can be softened when the contour lines show.
+ */
+export function contourData(
+  R: Float32Array,
+  grid: TerrainGrid,
+  world: { x0: number; z0: number; x1: number; z1: number },
+  w: number,
+  h: number,
+  smooth: number,
+  shadeSmooth: number,
+): Float32Array {
+  const { nx, nz } = grid;
+  const S = blur(R.map((v) => Math.max(0, v)), nx, nz, smooth);
+  const shade = shadeOf(R, nx, nz, grid.w / nx, grid.h / nz, shadeSmooth);
+  const out = new Float32Array(w * h * 2);
+  for (let py = 0; py < h; py++) {
+    const z = world.z1 - ((py + 0.5) / h) * (world.z1 - world.z0);
+    const v = Math.min(nz - 1.001, Math.max(0, ((terrainZ(latOf(z)) - grid.z) / grid.h) * nz - 0.5));
+    const j0 = Math.floor(v), fy = v - j0;
+    for (let px = 0; px < w; px++) {
+      const x = world.x0 + ((px + 0.5) / w) * (world.x1 - world.x0);
+      const u = Math.min(nx - 1.001, Math.max(0, ((terrainX(lonOf(x)) - grid.x) / grid.w) * nx - 0.5));
+      const i0 = Math.floor(u), fx = u - i0, k = j0 * nx + i0;
+      const bil = (a: Float32Array) => (a[k] * (1 - fx) + a[k + 1] * fx) * (1 - fy) + (a[k + nx] * (1 - fx) + a[k + nx + 1] * fx) * fy;
+      out[(py * w + px) * 2] = bil(S);
+      out[(py * w + px) * 2 + 1] = bil(shade);
+    }
+  }
   return out;
 }

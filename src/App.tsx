@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { easeOutQuint, CityScene, type GroundLook, type Look, type PaperStage, type Pin } from './scene/CityScene';
+import { easeOutQuint, CityScene, type Look, type PaperStage, type Pin } from './scene/CityScene';
 import {
   CLAY,
   CLAY_CYAN,
@@ -206,13 +206,6 @@ export function App() {
   const makkahArrowRef = useRef<HTMLButtonElement>(null);
   // The loading screen stays until the opening view's map has been drawn.
   const [mapReady, setMapReady] = useState(false);
-  // TEMPORARY: contour trial (owner, 11 Dec 2026: "I want to try contour map for the app").
-  const [groundLook, setGroundLook] = useState<GroundLook>(() =>
-    new URLSearchParams(window.location.search).get('ground') === 'contour' ? 'contour' : 'smooth',
-  );
-  useEffect(() => {
-    if (PAPER) void sceneRef.current?.setGroundLook(groundLook);
-  }, [groundLook, mapReady]);
   // 3D mountains (Uhud, Nur, Thawr, Rahmah) in the smooth look the owner chose (10 Dec 2026).
   useEffect(() => {
     if (PAPER) void sceneRef.current?.setMountainLook(new URLSearchParams(location.search).get('mountains') === 'off' ? 'off' : 'smooth');
@@ -717,14 +710,6 @@ export function App() {
             <button type="button" className="paper-key-btn" aria-expanded={keyOpen} aria-controls="paper-legend" onClick={() => setKeyOpen((o) => !o)}>
               {keyOpen ? 'Hide key' : 'Key'}
             </button>
-          </div>
-          {/* TEMPORARY: contour trial. Remove once the owner has chosen. */}
-          <div className="look-trial" role="group" aria-label="Map look (trial)">
-            {(['smooth', 'contour'] as const).map((g) => (
-              <button key={g} type="button" aria-pressed={groundLook === g} onClick={() => setGroundLook(g)}>
-                {g === 'smooth' ? 'Smooth' : 'Contour'}
-              </button>
-            ))}
           </div>
           {paperStage && (
             // TEMPORARY, for the owner's reference while tuning: zoom distance, stage and frame rate.

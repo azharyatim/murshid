@@ -231,13 +231,14 @@ After a Terraces vs Smooth trial on Jabal Uhud, the owner said: "I like the smoo
 - **Why close-ups can look soft**: the heights are Copernicus 30 m data. Closer than about 3 km across the screen they get stretched and look soft, so jumping to a mountain frames it whole (`focusDistance` in App.tsx). Sharper close-ups would need finer elevation data, which we don't have.
 - Jabal al-Rahmah is only about 80 m high above the plain, so it shows as a low bump.
 
-## Contour trial (11 Dec 2026)
+## Contour lines far out, smooth close in (11 Dec 2026)
 
-The owner wrote: "I want to try contour map for the app". A TEMPORARY Smooth / Contour switch sits at the bottom left (`.look-trial` in App.tsx and styles.css; remove once the owner chooses). `?ground=contour` opens in the contour look.
+The owner tried a contour look, then asked: "when the zoom is far out, only show the contour map, when it closes in, replace the contour with the smooth version, can the smooth version be sharper?" So there is no switch:
 
-- Ground: same heights and colours as the smooth look, half the hill shading, brown contour lines every 20 m with a bolder line every 100 m near the cities, and every 100 m / 500 m on the wide region map (`ContourStyle` in papercut.ts, `CONTOURS` in CityScene). Heights are above the local valley floor, not above sea level, so the lines are not true altitudes.
-- 3D mountains draw their own lines in the shader (`setMountainContours` in mountains.ts). In the contour look they rise only within 14 km, because further out their lines thin away and they showed as plain squares.
-- Switching repaints the ground images already painted (`setGroundLook`), nearest first; it takes a moment on a phone.
+- Contour lines are drawn in the graphics shader (`src/scene/contours.ts`) from a small height-and-shading texture per ground image (`contourData` in papercut.ts). They fade in between 12 km and 18 km camera distance (`CONTOUR_START`, `CONTOUR_FULL`); the opening 23 km view is all contour. Lines every 20 m with a bolder one every 100 m near the cities, every 100 m / 500 m on the region map. Heights are above the local valley floor, not sea level.
+- Hill shading moved into the shader too, so it softens as the lines come in. The ground image now holds colours only.
+- Sharper: `bake-smooth.mjs` no longer smooths the ground (one-cell minimum only, for buildings), and the shading uses the unsmoothed heights.
+- 3D mountains: coloured, shaded and lined from heights above the map's own valley floor (`mountain-*-map.png`, from `bake-mountain.mjs`), so they match the ground at their edges. Their shape still uses the nearby floor (`mountain-*.png`). They show only while the smooth look is on (within about 18 km).
 
 ## Later feature ideas from the owner (not scheduled)
 

@@ -1,0 +1,89 @@
+// Contour lines, drawn live in the graphics shader so they stay one pixel sharp at every zoom.
+// Owner, 11 Dec 2026: "when the zoom is far out, only show the contour map, when it closes in,
+// replace the contour with the smooth version". So the lines fade in as the camera pulls back
+// (CONTOUR_FADE, set from the camera distance in CityScene) and are gone close in.
+//
+// Heights are metres above the local valley floor (as everywhere on this map), not above sea
+// level, so a line is not a true altitude.
+import * as THREE from 'three';
+
+/** 0 = smooth look only, 1 = contour lines fully shown. Shared by every material below. */
+export const CONTOUR_FADE = { value: 0 };
+
+/** Camera distances (m) where the lines start to fade in, and where they are fully shown. */
+export const CONTOUR_START = 12_000;
+export const CONTOUR_FULL = 18_000;
+
+/** Line colour: a warm brown, as on printed topographic maps. */
+const LINE = 'vec3(0.502, 0.361, 0.235)';
+
+/** GLSL: how much of a line (0..1) sits at this pixel, for lines every `interval` metres. */
+const CONTOUR_GLSL = `
+uniform float uContour;
+float contourLine(float h, float interval, float width) {
+  float t = h / interval;
+  float w = fwidth(t);
+  float d = abs(fract(t - 0.5) - 0.5) / max(w, 1e-4); // pixels from the nearest line
+  float room = 1.0 - smoothstep(0.18, 0.4, w);          // lines that crowd together fade instead of smudging
+  return (1.0 - smoothstep(width * 0.5, width * 0.5 + 0.9, d)) * room * step(interval * 0.5, h);
+}
+// Hill shading (1 = flat ground), softened as the contour lines come in so the lines lead.
+// The shading was worked out for screen colours, so it is turned into light (power 2.2) here.
+vec3 withContours(vec3 c, float h, float shade, float minor, float major) {
+  float s = mix(shade, 1.0 + (shade - 1.0) * 0.4, uContour);
+  c *= pow(max(s, 0.0), 2.2);
+  if (uContour <= 0.0) return c;
+  float a = max(contourLine(h, minor, 1.1) * 0.5, contourLine(h, major, 1.8) * 0.85);
+  return mix(c, ${LINE}, a * uContour);
+}`;
+
+/**
+ * Adds contour lines to a ground image's material. `heights` is a float texture lined up with
+ * the material's own image (see contourHeights in papercut.ts).
+ */
+export function addGroundContours(mat: THREE.MeshBasicMaterial, heights: THREE.Texture, minor: number, major: number) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uContour = CONTOUR_FADE;
+    sh.uniforms.uHeights = { value: heights };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uHeights;${CONTOUR_GLSL}`)
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+#ifdef USE_MAP
+vec2 hs = texture2D(uHeights, vMapUv).rg;
+diffuseColor.rgb = withContours(diffuseColor.rgb, hs.r, hs.g, ${minor.toFixed(1)}, ${major.toFixed(1)});
+#endif`,
+      );
+  };
+  mat.customProgramCacheKey = () => `ground-contours-${minor}-${major}`;
+  mat.needsUpdate = true;
+}
+
+/**
+ * Adds shading and contour lines to a 3D mountain. Its `aMap` attribute holds, per point, the
+ * height above the map's own valley floor and the hill shading, the same as the ground's.
+ */
+export function addMountainContours(mat: THREE.MeshBasicMaterial) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uContour = CONTOUR_FADE;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aMap;\nvarying vec2 vMap;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMap = aMap;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vMap;${CONTOUR_GLSL}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = withContours(diffuseColor.rgb, vMap.x, vMap.y, 20.0, 100.0);');
+  };
+  mat.customProgramCacheKey = () => 'mountain-contours';
+}
+
+/** A float texture of (height, shading) pairs from contourData, rows from the south edge up. */
+export function heightTexture(data: Float32Array, w: number, h: number) {
+  const half = new Uint16Array(data.length);
+  for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(Math.min(60000, data[i]));
+  const tex = new THREE.DataTexture(half, w, h, THREE.RGFormat, THREE.HalfFloatType);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}

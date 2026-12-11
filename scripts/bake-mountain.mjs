@@ -109,12 +109,34 @@ for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
 const ground = boxBlur(minFilter(H, nx, nz, Math.max(1, Math.round(20 / m.cell))), nx, nz, 1, 1);
 // Valley floor: lowest ground within floorR, smoothed.
 const floor = boxBlur(minFilter(ground, nx, nz, Math.round(m.floorR / m.cell)), nx, nz, Math.round(m.floorR / 2 / m.cell), 2);
-const out = new Uint16Array(nx * nz);
+// The map's own valley floor, worked out exactly as scripts/bake-smooth.mjs does for the ground
+// (lowest ground within about 6 km on a 200 m grid, smoothed over 3 km). The mountain is coloured
+// and shaded from heights above this floor, so it matches the ground around it and its edges vanish.
+const BC = 200, margin = 8000;
+const bnx = Math.round((m.halfX * 2 + margin * 2) / BC), bnz = Math.round((m.halfZ * 2 + margin * 2) / BC);
+const B = new Float32Array(bnx * bnz);
+for (let j = 0; j < bnz; j++) for (let i = 0; i < bnx; i++) {
+  const p = toLL(cx - m.halfX - margin + (i + 0.5) * BC, cz - m.halfZ - margin + (j + 0.5) * BC);
+  B[j * bnx + i] = await elev(p.lat, p.lon);
+}
+const base = boxBlur(minFilter(B, bnx, bnz, Math.round(6000 / BC)), bnx, bnz, Math.round(3000 / BC), 2);
+const baseAt = (x, z) => {
+  const fx = Math.min(bnx - 1.001, Math.max(0, (x - (cx - m.halfX - margin)) / BC - 0.5));
+  const fy = Math.min(bnz - 1.001, Math.max(0, (z - (cz - m.halfZ - margin)) / BC - 0.5));
+  const x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
+  const g = (i, j) => base[j * bnx + i];
+  return (g(x0, y0) * (1 - ax) + g(x0 + 1, y0) * ax) * (1 - ay) + (g(x0, y0 + 1) * (1 - ax) + g(x0 + 1, y0 + 1) * ax) * ay;
+};
+
+const out = new Uint16Array(nx * nz), outMap = new Uint16Array(nx * nz);
 let peak = 0;
-for (let k = 0; k < out.length; k++) {
+for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+  const k = j * nx + i;
   const r = Math.max(0, ground[k] - floor[k]);
   peak = Math.max(peak, r);
   out[k] = Math.min(65535, Math.round(r * SCALE));
+  const rm = Math.max(0, ground[k] - baseAt(cx - m.halfX + (i + 0.5) * m.cell, cz - m.halfZ + (j + 0.5) * m.cell));
+  outMap[k] = Math.min(65535, Math.round(rm * SCALE));
 }
 
 // 16-bit heights packed into an 8-bit RGB PNG (same packing as scripts/bake-smooth.mjs).
@@ -136,28 +158,33 @@ const chunk = (type, data) => {
   crc.writeUInt32BE(crc32(td));
   return Buffer.concat([len, td, crc]);
 };
-const raw = Buffer.alloc((nx * 3 + 1) * nz);
-for (let j = 0; j < nz; j++) {
-  const row = j * (nx * 3 + 1);
-  raw[row] = 0;
-  for (let i = 0; i < nx; i++) {
-    const v = out[j * nx + i];
-    raw[row + 1 + i * 3] = v >> 8;
-    raw[row + 2 + i * 3] = v & 255;
+function png(values) {
+  const raw = Buffer.alloc((nx * 3 + 1) * nz);
+  for (let j = 0; j < nz; j++) {
+    const row = j * (nx * 3 + 1);
+    raw[row] = 0;
+    for (let i = 0; i < nx; i++) {
+      const v = values[j * nx + i];
+      raw[row + 1 + i * 3] = v >> 8;
+      raw[row + 2 + i * 3] = v & 255;
+    }
   }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(nx, 0);
+  ihdr.writeUInt32BE(nz, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
-const ihdr = Buffer.alloc(13);
-ihdr.writeUInt32BE(nx, 0);
-ihdr.writeUInt32BE(nz, 4);
-ihdr[8] = 8; // bit depth
-ihdr[9] = 2; // RGB
-const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 mkdirSync('public/data', { recursive: true });
-writeFileSync(`public/data/mountain-${name}.png`, png);
+const png1 = png(out);
+writeFileSync(`public/data/mountain-${name}.png`, png1);
+// Heights above the map's own valley floor, for colour, shading and contour lines.
+writeFileSync(`public/data/mountain-${name}-map.png`, png(outMap));
 
 const metaFile = 'public/data/mountains.json';
 const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, 'utf8')) : {};
 meta.source = 'Copernicus DEM GLO-30 (ESA / DLR / Airbus). Contains modified Copernicus data.';
 meta[name] = { x: cx, z: cz, halfX: m.halfX, halfZ: m.halfZ, nx, nz, metresScale: SCALE, peakRelief: Math.round(peak), baked: new Date().toISOString() };
 writeFileSync(metaFile, JSON.stringify(meta, null, 1));
-console.log(name, nx, 'x', nz, 'cells; highest point', Math.round(peak), 'm above the valley floor;', png.length, 'bytes');
+console.log(name, nx, 'x', nz, 'cells; highest point', Math.round(peak), 'm above the valley floor;', png1.length, 'bytes');

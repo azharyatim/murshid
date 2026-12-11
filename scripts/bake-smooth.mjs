@@ -151,9 +151,10 @@ async function patch(name, c, half, n) {
     const p = unproject(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell);
     H[j * n + i] = await elev(p.lat, p.lon);
   }
-  // The surface model includes buildings: lowest height within about 60 m, lightly smoothed.
-  // (The paper map used 150 m; less here keeps the hillsides sharp.)
-  const G = boxBlur(minFilter(H, n, n, Math.max(1, Math.round(60 / cell))), n, n, 1, 1);
+  // The surface model includes buildings: lowest height of each cell and its neighbours,
+  // with no further smoothing, so ridges and gullies stay as sharp as the 30 m data allows
+  // (owner, 11 Dec 2026: "can the smooth version be sharper?"; this was 60 m plus a blur).
+  const G = minFilter(H, n, n, 1);
   const rel = new Float32Array(n * n);
   let max = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

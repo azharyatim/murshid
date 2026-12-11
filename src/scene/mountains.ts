@@ -7,7 +7,8 @@
 // Colours: the paper map's own bands (src/scene/papercut.ts), chosen by height above the
 // valley floor, so the mountain matches the flat map around it.
 import * as THREE from 'three';
-import { BAND_COLOURS } from './papercut';
+import { addMountainContours } from './contours';
+import { BAND_COLOURS, shadeOf } from './papercut';
 
 export type MountainLook = 'off' | 'smooth';
 
@@ -59,15 +60,20 @@ function edgeFade(m: MountainMeta, x: number, z: number) {
 }
 
 /**
- * Builds the mountain as one mesh at the full baked detail (one vertex per cell),
- * so ridges and gullies stay sharp. Cells with no height are left out, so the map shows there.
+ * Builds the mountain as one mesh at the full baked detail (one vertex per cell), so ridges and
+ * gullies stay sharp. `R` gives its shape (height above the nearby valley floor); `mapR` is the
+ * height above the map's own valley floor, used for its colour, shading and contour lines exactly
+ * as on the ground, so where the mountain settles onto the map at its edges the two match.
+ * Cells with no height are left out, so the map shows there.
  */
-export function mountainMesh(R: Float32Array, m: MountainMeta): THREE.Mesh {
+export function mountainMesh(R: Float32Array, mapR: Float32Array, m: MountainMeta): THREE.Mesh {
   const cell = (m.halfX * 2) / m.nx;
   const cols = m.nx, rows = m.nz;
   const pos = new Float32Array(cols * rows * 3);
   const col = new Float32Array(cols * rows * 3);
+  const map = new Float32Array(cols * rows * 2);
   const hs = new Float32Array(cols * rows);
+  const shade = shadeOf(mapR, cols, rows, cell, cell, 0);
   const palette = BAND_COLOURS.map((c) => new THREE.Color(c));
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -77,9 +83,10 @@ export function mountainMesh(R: Float32Array, m: MountainMeta): THREE.Mesh {
       const h = R[k] * edgeFade(m, x, z);
       hs[k] = h;
       pos.set([x, h, z], k * 3);
-      // Blend from one band colour into the next, so the colours follow the slope without hard edges.
-      const p = blendColour(palette, h);
+      const p = blendColour(palette, mapR[k]);
       col.set([p.r, p.g, p.b], k * 3);
+      map[k * 2] = mapR[k];
+      map[k * 2 + 1] = shade[k];
     }
   }
   // Only the cells that rise a few metres above the map.
@@ -95,56 +102,10 @@ export function mountainMesh(R: Float32Array, m: MountainMeta): THREE.Mesh {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aMap', new THREE.BufferAttribute(map, 2));
   geo.setIndex(idx);
-  geo.computeVertexNormals();
-  // Hill shading baked into the colours, lit from the north-west like the ground map,
-  // so the slopes read clearly whatever the sun in the scene is doing.
-  const n = geo.getAttribute('normal');
-  const L = new THREE.Vector3(-1, 1.3, -1).normalize();
-  for (let k = 0; k < cols * rows; k++) {
-    const lit = n.getX(k) * L.x + n.getY(k) * L.y + n.getZ(k) * L.z;
-    // Flat ground keeps its exact colour; slopes facing the light brighten, slopes facing away darken.
-    const f = Math.min(1.2, Math.max(0.5, 1 + 1.4 * (lit - L.y)));
-    col[k * 3] *= f;
-    col[k * 3 + 1] *= f;
-    col[k * 3 + 2] *= f;
-  }
-  geo.deleteAttribute('normal');
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  // Contour lines for the contour look, drawn in the shader from each point's height, so they
-  // stay one pixel sharp at any zoom: every 20 m, bolder every 100 m (same as the ground near the cities).
-  const uniforms = { uContour: { value: 0 } };
-  mat.userData.contour = uniforms.uContour;
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uContour = uniforms.uContour;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vRelief;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRelief = position.y;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-uniform float uContour;
-varying float vRelief;
-float contourLine(float h, float interval, float width) {
-  float t = h / interval;
-  float w = fwidth(t);
-  float d = abs(fract(t - 0.5) - 0.5) / max(w, 1e-4); // pixels from the nearest line
-  float room = 1.0 - smoothstep(0.15, 0.35, w);         // fade lines that crowd together
-  return (1.0 - smoothstep(width * 0.5, width * 0.5 + 0.8, d)) * room * step(interval * 0.5, h);
-}`)
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-if (uContour > 0.5) {
-  float a = max(contourLine(vRelief, 20.0, 1.2) * 0.45, contourLine(vRelief, 100.0, 2.0) * 0.8);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.502, 0.361, 0.235), a);
-}`,
-      );
-  };
+  // Shading, and contour lines when zoomed out, as on the ground (src/scene/contours.ts).
+  addMountainContours(mat);
   return new THREE.Mesh(geo, mat);
-}
-
-/** Turns the contour lines on a mountain built by mountainMesh on or off. */
-export function setMountainContours(mesh: THREE.Mesh, on: boolean) {
-  const u = (mesh.material as THREE.Material).userData.contour as { value: number } | undefined;
-  if (u) u.value = on ? 1 : 0;
 }

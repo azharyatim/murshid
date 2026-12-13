@@ -45,7 +45,9 @@ vec3 withContours(vec3 c, float h, float shade, float minor, float major, float 
   vec3 near = base * pow(max(soft, 0.0), 2.2);
   if (uContour <= 0.0) return near;
   c = mix(near, mix(c, uPaper, land), uContour);
-  float a = max(contourLine(h, minor, 1.1) * 0.5, contourLine(h, major, 1.8) * 0.85);
+  // Bolder line every major metres: owner, 13 Dec 2026, asked for it lighter and 1-2px thinner
+  // (was 1.8px wide at 0.85 strength). It now sits a little darker than the fine lines, not wider.
+  float a = max(contourLine(h, minor, 1.1) * 0.5, contourLine(h, major, 0.8) * 0.6);
   return mix(c, ${LINE}, a * uContour);
 }`;
 

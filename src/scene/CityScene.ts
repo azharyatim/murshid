@@ -206,6 +206,12 @@ export interface Pin {
 const SMOOTH_GROUND = new URLSearchParams(window.location.search).get('ground') !== 'paper';
 
 /**
+ * Trial (owner, 13 Dec 2026: "I want to try without the contour map"): the road map stays at every
+ * zoom, with no contour lines when zoomed out. Add ?contours=on to the address to bring them back.
+ */
+const CONTOURS_ON = new URLSearchParams(window.location.search).get('contours') === 'on';
+
+/**
  * Contour lines on each ground layer: every 20 m with a bolder line every 100 m near the cities,
  * every 100 m and 500 m on the wide region map. Shown when zoomed out (src/scene/contours.ts).
  */
@@ -970,7 +976,7 @@ export class CityScene {
     });
     p.nearest = nearest;
     // Contour lines when zoomed out, the smooth look close in (owner, 11 Dec 2026).
-    const contour = SMOOTH_GROUND ? smoothstep(CONTOUR_START, CONTOUR_FULL, this.distance()) : 0;
+    const contour = SMOOTH_GROUND && CONTOURS_ON ? smoothstep(CONTOUR_START, CONTOUR_FULL, this.distance()) : 0;
     if (contour !== CONTOUR_FADE.value) {
       CONTOUR_FADE.value = contour;
       this.needsRender = true;

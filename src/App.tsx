@@ -166,6 +166,8 @@ const LOOK: Look =
 // ?look=papercut: a contour map of real elevation that turns into 3D buildings on zoom.
 const PAPER = LOOK === 'papercut';
 // Closer than this: the Umrah step pins and Haram labels. Papercut shows them as the buildings rise.
+/** How far out the camera sits when a step 3 to 7 is chosen (owner, 13 Dec 2026). */
+const STEP_VIEW_DISTANCE = 1_500;
 const STREET_VIEW = PAPER ? PAPER_STAGES.growStart : 8_000;
 const SCENE_THEME = THEMES[LOOK_KEY];
 // Option A (cyan-light), green, cyan-grey and clay-grey are drawn on real OpenStreetMap data; the other looks
@@ -272,9 +274,6 @@ export function App() {
         const range =
           p.id === 'badr' || p.kind === 'miqat' ? {} : { maxDist: p.showWithin ?? CITY_VIEW, ...(p.id === 'haram' ? { minDist: STREET_VIEW } : {}) };
         pins.push({ el: pinEls.current.get(`site-${p.id}`)!, pos: sitePos(p), ...range });
-        // The two callout lines from the Haram's dot (owner, 6 Dec 2026) share its range.
-        const callouts = pinEls.current.get('haram-callouts');
-        if (p.id === 'haram' && callouts) pins.push({ el: callouts, pos: sitePos(p), ...range });
       });
       CITY_LABELS.forEach((c) => {
         const p = SITES.find((s) => s.id === c.placeId)!;
@@ -315,7 +314,8 @@ export function App() {
     setMiqatMode(false);
     setPlaceId(null);
     const step = STEPS.find((s) => s.n === n);
-    if (step?.pos) sceneRef.current?.focus(toScene(step.pos));
+    // Steps 3 to 7 (all at the Masjid al-Haram): camera 1.5 km out (owner, 13 Dec 2026).
+    if (step?.pos) sceneRef.current?.focus(toScene(step.pos), step.n >= 3 && step.n <= 7 ? STEP_VIEW_DISTANCE : undefined);
     else sceneRef.current?.showAll();
     setTilted(Boolean(step?.pos));
   };
@@ -337,7 +337,7 @@ export function App() {
     setTilted(false);
   };
 
-  /** Umrah icon and the "Umrah guide" callout: the Masjid al-Haram view, where the step
+  /** Umrah icon: the Masjid al-Haram view, where the step
    * pins are, with the sheet's bar showing the seven steps. The sheet appears (owner,
    * 6 Dec 2026) but stays closed (owner, 20 Nov 2026). */
   const openUmrah = () => {
@@ -345,15 +345,6 @@ export function App() {
     setPlaceId(null);
     setMiqatMode(false);
     withSheet(true, haramView);
-    setTilted(true);
-  };
-
-  /** "Explore Makkah" callout: the same Masjid al-Haram view, without the sheet. */
-  const exploreMakkah = () => {
-    setSelected(null);
-    setPlaceId(null);
-    setMiqatMode(false);
-    withSheet(false, haramView);
     setTilted(true);
   };
 
@@ -560,25 +551,6 @@ export function App() {
                 </span>
               </button>
             ))}
-          {PAPER && showRegion && (
-            // Two lines out from the Haram's dot, each ending in a choice (owner, 6 Dec 2026).
-            <span ref={setPinEl('haram-callouts')} className="haram-callouts" style={{ visibility: 'hidden' }}>
-              {/* Umrah guide up and to the right; Explore Makkah down and to the left (owner, 6 Dec 2026). */}
-              <svg className="callout-lines" viewBox="-64 0 128 128" aria-hidden="true">
-                <path d="M3 61 C 10 30, 22 12, 44 12 M-3 67 C -10 98, -22 116, -44 116" />
-                <circle cx="46" cy="12" r="2.25" />
-                <circle cx="-46" cy="116" r="2.25" />
-              </svg>
-              <button type="button" className="callout callout-up" onClick={openUmrah}>
-                <span className="callout-text">Umrah guide</span>
-                <svg className="callout-chev" viewBox="0 0 8 12" aria-hidden="true"><path d="M2 2l4 4-4 4" /></svg>
-              </button>
-              <button type="button" className="callout callout-down" onClick={exploreMakkah}>
-                <span className="callout-text">Explore Makkah</span>
-                <svg className="callout-chev" viewBox="0 0 8 12" aria-hidden="true"><path d="M2 2l4 4-4 4" /></svg>
-              </button>
-            </span>
-          )}
           {MAP_STEPS.map((s) => (
             <button
               key={s.n}

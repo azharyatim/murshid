@@ -14,9 +14,11 @@ import { REGION_ORIGIN } from './projection';
 
 /** The owner's colours (chosen by the owner; use exactly). */
 export const PAPER_OWNER = {
-  ground1: '#ECDEC4', // band 4, the valley floor (both cities sit on it)
-  ground2: '#EAE6C9', // band 5
-  ground3: '#E9DBA0', // band 6
+  // 24 Dec 2026: the owner asked for the colour scheme of a reference map page
+  // ("Fogline"): cool grey-green land, blue-grey water, sage parks. Was #ECDEC4 / #EAE6C9 / #E9DBA0.
+  ground1: '#E7EAE3', // band 4, the valley floor (both cities sit on it)
+  ground2: '#E1E6DC', // band 5
+  ground3: '#DAE1D3', // band 6
   hotel: '#B7CD9B',
   shop: '#EFC086',
   home: '#F7EFE2', // also the open Mataf floor
@@ -32,7 +34,7 @@ export const PAPER_OWNER = {
  */
 export const PAPER_PLACEHOLDER = {
   higher: ['#EEC98E', '#F0B47B', '#E49469', '#DC8669', '#EECCBA'], // bands 7-11
-  water: '#2F7A7C', // bands 0-3 and the map background
+  water: '#B4CDD4', // bands 0-3 and the map background (reference page's water; was #2F7A7C)
   greenDome: '#62A69A', // the Green Dome in Madinah
 };
 
@@ -489,16 +491,17 @@ export interface RoadMapData {
  */
 export const ROAD_MAP = {
   paper: PAPER_OWNER.ground1,
-  areas: { farm: '#DCDDB2', green: '#CCD8A6', cemetery: '#E2D8C2', water: '#9CC4C2' },
-  edge: '#D2BF9C',
+  // Colours from the owner's reference page (24 Dec 2026): land, park, wood, water, road casing.
+  areas: { farm: '#D5E2CA', green: '#CFE0C3', cemetery: '#D6DED0', water: '#B4CDD4' },
+  edge: '#CBD2CC',
   // Class: [width in metres, least width in image pixels, fill]
   roads: {
-    v: [4, 0.6, '#FBF6EC'],
-    w: [5, 0.8, '#F6EFE2'],
-    r: [6, 0.9, '#FFFDF8'],
-    s: [10, 1.4, '#FFFDF8'],
-    p: [13, 1.8, '#FBE6B4'],
-    m: [18, 2.2, '#F3C886'],
+    v: [4, 0.6, '#F8FAF6'],
+    w: [5, 0.8, '#F1F4EE'],
+    r: [6, 0.9, '#F8FAF6'],
+    s: [10, 1.4, '#FFFFFF'],
+    p: [13, 1.8, '#FFFFFF'],
+    m: [18, 2.2, '#E9D9B4'],
   } as Record<string, [number, number, string]>,
 };
 

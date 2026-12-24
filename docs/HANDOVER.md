@@ -397,3 +397,7 @@ The owner chose real OpenStreetMap data, but the previous session could not down
 - Madinah and Makkah fly like the arrows (Makkah = the opening view) and turn gold while that city is in view. Umrah flies to the Masjid al-Haram view, where the step pins are, and sets the sheet's bar to "Umrah in seven steps"; the sheet stays closed.
 - The Umrah icon shows a human figure, against the "never render an image of a person" rule. It was drawn because the owner sent it as the reference; the owner has been asked to confirm.
 - **24 Nov 2026 (owner):** icon lines are 1.25 px on screen (`stroke-width: 1.0714` in the 24-unit icon drawn at 28 px). The Makkah and Madinah arrows are hidden whenever the camera is closer than 10 km, so neither mosque view shows the arrow to the other mosque (`updatePointer` in `CityScene.ts`). This also hides them if the user pinches in closer than 10 km anywhere.
+
+## Colour scheme from a reference map (24 Dec 2026)
+
+Azhar asked for the colours of a reference map page (a cycle planner called Fogline). Applied to the main map and app chrome: land #E7EAE3, water #B4CDD4, parks #CFE0C3, farms #D5E2CA, white streets with a #CBD2CC edge, main highways #E9D9B4, contour lines a cool grey-green, page background #E6EBE8, ink #11252A, accent #CC3D1B (white text on it is 4.9:1). Building colours (mosque, hotel, home, towers) are unchanged. The old values are noted in comments in papercut.ts and styles.css. Not yet applied to the terrain version (branch claude/project-thread-0io08i).

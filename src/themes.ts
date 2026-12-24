@@ -168,13 +168,13 @@ export const CLAY_DAY: SceneTheme = {
  */
 export const CLAY_PAPERCUT: SceneTheme = {
   ...CLAY_DAY,
-  background: 0x2f7a7c,
+  background: 0xb4cdd4, // reference page's water (was 0x2f7a7c)
   kaabah: 0x26324d,
   node: 0x623c00,
   sun: 0xffffff,
   sunIntensity: 1.57,
   sky: 0xffffff,
-  skyGround: 0xd8c9a8,
+  skyGround: 0xc9d2c6,
   skyIntensity: 1.95,
   shadowStrength: 1,
 };

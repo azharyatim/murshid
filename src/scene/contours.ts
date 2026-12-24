@@ -19,7 +19,8 @@ export const CONTOUR_START = 12_000;
 export const CONTOUR_FULL = 18_000;
 
 /** Line colour: a warm brown, as on printed topographic maps. */
-const LINE = 'vec3(0.502, 0.361, 0.235)';
+// Cool grey-green, the reference page's hill-shade tone (was warm brown 0.502, 0.361, 0.235).
+const LINE = 'vec3(0.369, 0.431, 0.439)';
 
 /** GLSL: how much of a line (0..1) sits at this pixel, for lines every `interval` metres. */
 const CONTOUR_GLSL = `

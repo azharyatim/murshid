@@ -1171,3 +1171,124 @@ h1 {
   margin: 10px 16px;
   color: var(--muted);
 }
+
+/* ---- Shaded terrain map (separate version, owner, 24 Dec 2026; src/scene/relief.ts) ----
+   Names and markers as on the owner's reference: dark names with a pale outline and no box,
+   round dark markers with a white ring, the chosen one in rust. The rest of the interface
+   keeps its normal colours. */
+[data-map='terrain'] {
+  --map-ink: #22333a;
+  --map-halo: #f1f3ed;
+  --map-marker: #15262c;
+  --map-marker-on: #bd4527;
+  --font-map: 'Barlow', 'Hanken Grotesk Variable', 'Noto Naskh Arabic Variable', system-ui, sans-serif;
+}
+
+[data-map='terrain'] :is(.place span, .spot-name, .city-label span, .town span) {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--map-ink);
+  font-family: var(--font-map);
+  font-weight: 600;
+  /* A stroke drawn behind the letters gives a crisp outline all round. */
+  -webkit-text-stroke: 3.5px var(--map-halo);
+  paint-order: stroke fill;
+  letter-spacing: 0.01em;
+  word-spacing: 0.08em;
+}
+
+/* Clear of a step marker standing on the same point. */
+[data-map='terrain'] .place span {
+  left: 20px;
+  top: -9px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+[data-map='terrain'] .spot-name {
+  font-size: 14px;
+  text-shadow: none;
+}
+
+[data-map='terrain'] .city-label span {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.town {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.town span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+[data-map='terrain'] .town span {
+  font-weight: 500;
+}
+
+[data-map='terrain'] .town.is-big span {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* Step markers: the circle is centred on the point, with no stem. */
+[data-map='terrain'] .pin {
+  margin: -22px 0 0 -22px;
+}
+
+[data-map='terrain'] .pin::before {
+  content: none;
+}
+
+[data-map='terrain'] .pin-badge {
+  top: 7px;
+  background: var(--map-marker);
+  border: 3px solid #ffffff;
+  color: #ffffff;
+  font-family: var(--font-map);
+  font-size: 14px;
+  box-shadow: 0 1px 5px rgba(21, 38, 44, 0.35);
+}
+
+[data-map='terrain'] .pin.is-on .pin-badge {
+  background: var(--map-marker-on);
+  border-color: #ffffff;
+}
+
+[data-map='terrain'] .spot-dot {
+  background: var(--map-marker);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(21, 38, 44, 0.4);
+}
+
+[data-map='terrain'] .spot.is-occluded .spot-dot {
+  border-style: solid;
+}
+
+[data-map='terrain'] .spot.is-on .spot-dot {
+  background: var(--map-marker-on);
+  border-color: #ffffff;
+}
+
+[data-map='terrain'] .map-loading-paper i:nth-child(1) {
+  background: #dfe4d9;
+}
+
+[data-map='terrain'] .map-loading-paper i:nth-child(2) {
+  background: #cdd8c4;
+}
+
+[data-map='terrain'] .map-loading-paper i:nth-child(3) {
+  background: #b5c4ae;
+}

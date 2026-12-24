@@ -33,6 +33,8 @@ import {
   reliefFromPaper,
   contourData,
   paintRoadMap,
+  paintRelief,
+  RELIEF_EXAGGERATE,
   type RoadMapData,
   smoothstep,
   TERRAIN_REGION_LATLON,
@@ -40,6 +42,7 @@ import {
   type TerrainGrid,
 } from './papercut';
 import { roadMeshes, updateRoads } from './roads';
+import { RELIEF, RELIEF_COLOURS, RELIEF_ROAD_GROUPS, RELIEF_ROADS } from './relief';
 import { addGroundContours, CONTOUR_FADE, CONTOUR_FULL, CONTOUR_START, heightTexture } from './contours';
 import { mountainMesh, reliefAt, type MountainLook, type MountainMeta } from './mountains';
 
@@ -209,7 +212,7 @@ const SMOOTH_GROUND = new URLSearchParams(window.location.search).get('ground') 
  * Trial (owner, 13 Dec 2026: "I want to try without the contour map"): the road map stays at every
  * zoom, with no contour lines when zoomed out. Add ?contours=on to the address to bring them back.
  */
-const CONTOURS_ON = new URLSearchParams(window.location.search).get('contours') === 'on';
+const CONTOURS_ON = !RELIEF && new URLSearchParams(window.location.search).get('contours') === 'on';
 
 /**
  * Contour lines on each ground layer: every 20 m with a bolder line every 100 m near the cities,
@@ -764,7 +767,13 @@ export class CityScene {
       const th = Math.min(meta.region.nz, max);
       const tw = Math.min(max, Math.round((th * (rect.x1 - rect.x0)) / (rect.z1 - rect.z0)));
       const mat = new THREE.MeshBasicMaterial({ toneMapped: false });
-      if (SMOOTH_GROUND) {
+      if (RELIEF) {
+        // Fades into plain land at its edges, where the height data ends.
+        const opts = { border: 0.09, exaggerate: RELIEF_EXAGGERATE.region, smooth: 1 };
+        mat.map = this.paperTexture(await paintRelief(reliefFromPaper(heights), meta.region, rect, tw, th, opts));
+        mat.transparent = true;
+        mat.depthWrite = false;
+      } else if (SMOOTH_GROUND) {
         const R = reliefFromPaper(heights);
         // Colours only: the shading and the contour lines are added in the shader.
         mat.map = this.paperTexture(await paintSmooth(R, meta.region, rect, tw, th, false, 1, false));
@@ -778,6 +787,7 @@ export class CityScene {
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set((rect.x0 + rect.x1) / 2, 0, (rect.z0 + rect.z1) / 2);
       this.scene.add(mesh);
+      if (RELIEF && this.region) this.addRegionRoads(this.region);
       this.needsRender = true;
     } catch (e) {
       console.error('Could not load the terrain', e);
@@ -884,11 +894,25 @@ export class CityScene {
     this.roadLines.set(key, []);
     this.mountainsLoad ??= this.loadMountains();
     await this.mountainsLoad;
-    const { edge, fill } = roadMeshes(data, (x, z) => {
+    const groundAt = (x: number, z: number) => {
       let h = 0;
       for (const m of this.mountains) h = Math.max(h, reliefAt(m.relief, m.meta, x, z));
       return h > 0 ? h + 4 : 0;
-    });
+    };
+    if (RELIEF) {
+      this.addReliefRoads(data, groundAt);
+      // The city's own streets now cover the wide map's simpler main roads here.
+      this.reliefRoads = this.reliefRoads.filter((r) => {
+        if (r.city !== key) return true;
+        this.scene.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        return false;
+      });
+      this.coveredCities.add(key);
+      this.needsRender = true;
+      return;
+    }
+    const { edge, fill } = roadMeshes(data, groundAt);
     for (const m of [edge, fill]) {
       m.visible = false;
       this.scene.add(m);
@@ -896,6 +920,57 @@ export class CityScene {
     }
     this.roadLines.set(key, [edge, fill]);
     this.needsRender = true;
+  }
+
+  /** The shaded terrain map's streets, in groups that leave the map as it pulls back. */
+  private reliefRoads: { mesh: THREE.Mesh; from: number; to: number; city: string | null }[] = [];
+  private coveredCities = new Set<string>();
+
+  private addReliefRoads(data: Pick<RoadMapData, 'roads'>, groundAt?: (x: number, z: number) => number, city: string | null = null) {
+    RELIEF_ROAD_GROUPS.forEach((g, i) => {
+      if (!g.classes.some((c) => data.roads[c].length)) return;
+      const { edge, fill } = roadMeshes(data, groundAt, { classes: g.classes, colours: RELIEF_ROADS, edge: g.edge, edgePx: 1.1 });
+      edge.renderOrder = 2.1 + i * 0.1;
+      fill.renderOrder = 2.15 + i * 0.1;
+      for (const mesh of [edge, fill]) {
+        mesh.visible = false;
+        this.scene.add(mesh);
+        this.flatLayers.push({ obj: mesh, level: 2.5 });
+        this.reliefRoads.push({ mesh, from: g.from, to: g.to, city });
+      }
+    });
+  }
+
+  /**
+   * The shaded terrain map's main roads between the cities (OpenStreetMap). Roads inside a city's
+   * street map (30 of its 32 km, so the two overlap a little and leave no gap) are kept apart, and go once that city's own streets have loaded.
+   */
+  private addRegionRoads(r: RegionData) {
+    const none = () => ({ m: [], p: [], s: [], r: [], v: [], w: [] }) as RoadMapData['roads'];
+    const sets = new Map<string | null, RoadMapData['roads']>([[null, none()]]);
+    const cities = this.paper!.cities;
+    const cityAt = (x: number, z: number) =>
+      cities.find((c) => Math.max(Math.abs(x - c.centre.x), Math.abs(z - c.centre.z)) < 15_000)?.terrainKey ?? null;
+    for (const road of r.roads) {
+      const cls = road.c === 'major' ? 'm' : 's';
+      let from = 0;
+      let key = cityAt(road.pts[0], road.pts[1]);
+      const cut = (end: number, k: string | null) => {
+        if (!sets.has(k)) sets.set(k, none());
+        sets.get(k)![cls].push(road.pts.slice(from, end + 2));
+      };
+      for (let i = 2; i < road.pts.length; i += 2) {
+        const k = cityAt(road.pts[i], road.pts[i + 1]);
+        if (k === key) continue;
+        // The piece that crosses the line stays on the wide map, so no gap shows once the city's own streets load.
+        const at = key ? i - 2 : i;
+        if (at > from) cut(at, key);
+        from = at;
+        key = k;
+      }
+      if (from < road.pts.length - 2) cut(road.pts.length - 2, key);
+    }
+    for (const [key, roads] of sets) if (!key || !this.coveredCities.has(key)) this.addReliefRoads({ roads }, undefined, key);
   }
 
   private async paintPatch(c: PaperCity, pt: PaperPatch, m: { x: number; z: number; half: number; n: number }) {
@@ -921,6 +996,13 @@ export class CityScene {
           return null;
         });
         if (roads) void this.addRoads(pt.file.split('-')[0], roads);
+        if (RELIEF) {
+          const opts = { areas: roads?.areas, border: 0.2, exaggerate: RELIEF_EXAGGERATE.city, smooth: 0 };
+          pt.mat.map = this.paperTexture(await paintRelief(rel, grid, world, size, size, opts));
+          pt.mat.needsUpdate = true;
+          this.needsRender = true;
+          return;
+        }
         pt.mat.map = this.paperTexture(roads ? await paintRoadMap(roads, world, size, size, false) : await paintSmooth(rel, grid, world, size, size, true, 0, false));
         const ct = pt.half > 4000 ? CONTOURS.mid : CONTOURS.patch;
         addGroundContours(pt.mat, heightTexture(contourData(rel, grid, world, ct.size, ct.size, 1, 0), ct.size, ct.size), ct.minor, ct.major);
@@ -984,6 +1066,9 @@ export class CityScene {
     // Streets: shown close in, fading out as the contour lines come in.
     for (const lines of this.roadLines.values())
       for (const m of lines) updateRoads(m, this.camera, this.canvas.clientHeight, 1 - contour);
+    for (const r of this.reliefRoads) {
+      updateRoads(r.mesh, this.camera, this.canvas.clientHeight, r.from === Infinity ? 1 : 1 - smoothstep(r.from, r.to, this.distance()));
+    }
     // Buildings at the places: shown close in, with the smooth look.
     for (const b of this.placeBuildings) {
       const show = contour < 1 && cam.distanceTo(b.centre) < CONTOUR_FULL;
@@ -1487,7 +1572,7 @@ export class CityScene {
     };
     if (!stage) return jump();
     // Fade through the ground colour: Papercut's valley floor (not its dark sea), else the scene's background.
-    if (this.paper) stage.style.backgroundColor = PAPER_OWNER.ground1;
+    if (this.paper) stage.style.backgroundColor = RELIEF ? RELIEF_COLOURS.land : PAPER_OWNER.ground1;
     else if (this.scene.background instanceof THREE.Color) stage.style.backgroundColor = `#${this.scene.background.getHexString()}`;
     stage.classList.add('is-switching');
     this.fadeTimers.push(

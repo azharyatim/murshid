@@ -8,7 +8,8 @@
 // valley floor, so the mountain matches the flat map around it.
 import * as THREE from 'three';
 import { addMountainContours } from './contours';
-import { BAND_COLOURS, shadeOf } from './papercut';
+import { BAND_COLOURS, reliefVertexColours, shadeOf } from './papercut';
+import { RELIEF } from './relief';
 
 export type MountainLook = 'off' | 'smooth';
 
@@ -75,6 +76,7 @@ export function mountainMesh(R: Float32Array, mapR: Float32Array, m: MountainMet
   const hs = new Float32Array(cols * rows);
   const shade = shadeOf(mapR, cols, rows, cell, cell, 0);
   const palette = BAND_COLOURS.map((c) => new THREE.Color(c));
+  const terrain = RELIEF ? reliefVertexColours(mapR, cols, rows, cell) : null;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const x = m.x - m.halfX + (c + 0.5) * cell;
@@ -83,7 +85,9 @@ export function mountainMesh(R: Float32Array, mapR: Float32Array, m: MountainMet
       const h = R[k] * edgeFade(m, x, z);
       hs[k] = h;
       pos.set([x, h, z], k * 3);
-      const p = blendColour(palette, mapR[k]);
+      const p = terrain
+        ? blended.setRGB(terrain[k * 3] / 255, terrain[k * 3 + 1] / 255, terrain[k * 3 + 2] / 255, THREE.SRGBColorSpace)
+        : blendColour(palette, mapR[k]);
       col.set([p.r, p.g, p.b], k * 3);
       map[k * 2] = mapR[k];
       map[k * 2 + 1] = shade[k];
@@ -106,6 +110,7 @@ export function mountainMesh(R: Float32Array, mapR: Float32Array, m: MountainMet
   geo.setIndex(idx);
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
   // Shading, and contour lines when zoomed out, as on the ground (src/scene/contours.ts).
-  addMountainContours(mat);
+  // The shaded terrain map's shading is already in the colours.
+  if (!RELIEF) addMountainContours(mat);
   return new THREE.Mesh(geo, mat);
 }

@@ -35,12 +35,17 @@ void main() {
 }`;
 
 /** One city's roads: an edge mesh and a fill mesh sharing one geometry. */
-export function roadMeshes(data: RoadMapData, groundAt: (x: number, z: number) => number = () => 0) {
+export function roadMeshes(
+  data: Pick<RoadMapData, 'roads'>,
+  groundAt: (x: number, z: number) => number = () => 0,
+  style: { classes: readonly string[]; colours: Record<string, [number, number, string]>; edge: string; edgePx?: number } = { classes: ORDER, colours: ROAD_MAP.roads, edge: ROAD_MAP.edge },
+) {
   const pos: number[] = [], off: number[] = [], width: number[] = [], least: number[] = [], col: number[] = [];
   const idx: number[] = [];
   const c = new THREE.Color();
   for (const cls of ORDER) {
-    const [metres, leastPx, fill] = ROAD_MAP.roads[cls];
+    if (!style.classes.includes(cls)) continue;
+    const [metres, leastPx, fill] = style.colours[cls];
     c.set(fill);
     for (const l of data.roads[cls]) {
       const n = l.length / 2;
@@ -91,9 +96,9 @@ export function roadMeshes(data: RoadMapData, groundAt: (x: number, z: number) =
       fragmentShader: FRAGMENT,
       uniforms: {
         uPx: { value: 0.001 },
-        uEdge: { value: edge ? 1.6 : 0 },
+        uEdge: { value: edge ? (style.edgePx ?? 1.6) : 0 },
         uOpacity: { value: 1 },
-        uTint: { value: new THREE.Color(ROAD_MAP.edge) },
+        uTint: { value: new THREE.Color(style.edge) },
         uUseTint: { value: edge ? 1 : 0 },
       },
       transparent: true,

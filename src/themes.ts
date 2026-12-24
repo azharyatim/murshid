@@ -178,3 +178,10 @@ export const CLAY_PAPERCUT: SceneTheme = {
   skyIntensity: 1.95,
   shadowStrength: 1,
 };
+
+/** The shaded terrain map (?map=relief): Papercut's buildings and light on pale, cool land. */
+export const CLAY_RELIEF: SceneTheme = {
+  ...CLAY_PAPERCUT,
+  background: 0xe7e9e3,
+  skyGround: 0xd5dad2,
+};

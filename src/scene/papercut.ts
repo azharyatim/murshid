@@ -9,6 +9,7 @@
 // into 12 bands: 0-3 water, 4 the valley floor, 5-11 higher ground.
 
 import { REGION_ORIGIN } from './projection';
+import { RELIEF_COLOURS, RELIEF_LAND, RELIEF_WATER, reliefColour, reliefLight } from './relief';
 
 // ---- Colours ---------------------------------------------------------------
 
@@ -564,3 +565,91 @@ export async function paintRoadMap(
   cx.putImageData(img, 0, 0);
   return cv;
 }
+
+/**
+ * The shaded terrain map's ground (src/scene/relief.ts): pale land, parks and water if `areas` is
+ * given, then hill shading worked out from the real heights. `border` is the share of the image,
+ * from each edge inwards, over which it fades out.
+ */
+export async function paintRelief(
+  R: Float32Array,
+  grid: TerrainGrid,
+  world: { x0: number; z0: number; x1: number; z1: number },
+  tw: number,
+  th: number,
+  opts: { areas?: RoadMapData['areas']; border: number; exaggerate: number; smooth: number },
+): Promise<HTMLCanvasElement> {
+  const { nx, nz } = grid;
+  let S = R;
+  if (opts.smooth > 0) {
+    // The wide map's one-byte heights come in steps of about 6 m, which would show as ripples on
+    // flat ground. So plains are smoothed, while hills (where the steps do not show) stay sharp.
+    const dry = R.map((v) => Math.max(0, v));
+    S = blur(dry, nx, nz, opts.smooth);
+    const rough = blur(S.map((v, k) => Math.abs(v - dry[k])), nx, nz, 1);
+    for (let k = 0; k < S.length; k++) S[k] += (dry[k] - S[k]) * smoothstep(2, 7, rough[k]);
+  }
+  const light = reliefLight(S, nx, nz, grid.w / nx, grid.h / nz, opts.exaggerate);
+  const cv = document.createElement('canvas');
+  cv.width = tw;
+  cv.height = th;
+  const cx = cv.getContext('2d', { willReadFrequently: true })!;
+  cx.fillStyle = RELIEF_COLOURS.land;
+  cx.fillRect(0, 0, tw, th);
+  const sx = tw / (world.x1 - world.x0), sz = th / (world.z1 - world.z0);
+  const kinds = { farm: RELIEF_COLOURS.farm, green: RELIEF_COLOURS.park, cemetery: RELIEF_COLOURS.cemetery, water: RELIEF_COLOURS.water };
+  if (opts.areas) {
+    for (const kind of ['farm', 'green', 'cemetery', 'water'] as const) {
+      cx.beginPath();
+      for (const a of opts.areas[kind]) {
+        for (let i = 0; i < a.length; i += 2) cx[i ? 'lineTo' : 'moveTo']((a[i] - world.x0) * sx, (a[i + 1] - world.z0) * sz);
+        cx.closePath();
+      }
+      cx.fillStyle = kinds[kind];
+      cx.fill('evenodd');
+    }
+  }
+  const col = new Float32Array(tw);
+  for (let i = 0; i < tw; i++) col[i] = ((terrainX(lonOf(world.x0 + (i + 0.5) / sx)) - grid.x) / grid.w) * nx - 0.5;
+  const img = cx.getImageData(0, 0, tw, th);
+  const d = img.data;
+  const base: [number, number, number] = [0, 0, 0];
+  await inSlices(th, (py) => {
+    const v = Math.min(nz - 1.001, Math.max(0, ((terrainZ(latOf(world.z0 + (py + 0.5) / sz)) - grid.z) / grid.h) * nz - 0.5));
+    const j0 = Math.floor(v), fy = v - j0;
+    const ey = Math.min(py + 0.5, th - py - 0.5) / th;
+    for (let i = 0; i < tw; i++) {
+      const u = Math.min(nx - 1.001, Math.max(0, col[i]));
+      const i0 = Math.floor(u), fx = u - i0, k = j0 * nx + i0;
+      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+      const o = (py * tw + i) * 4;
+      // Share of this pixel that is sea (stored as -1), so the coast is a soft line, not steps.
+      const sea = (R[k] < 0 ? w00 : 0) + (R[k + 1] < 0 ? w10 : 0) + (R[k + nx] < 0 ? w01 : 0) + (R[k + nx + 1] < 0 ? w11 : 0);
+      base[0] = d[o];
+      base[1] = d[o + 1];
+      base[2] = d[o + 2];
+      const c = reliefColour(
+        base,
+        S[k] * w00 + S[k + 1] * w10 + S[k + nx] * w01 + S[k + nx + 1] * w11,
+        light[k] * w00 + light[k + 1] * w10 + light[k + nx] * w01 + light[k + nx + 1] * w11,
+      );
+      const wet = smoothstep(0.3, 0.7, sea);
+      for (let n = 0; n < 3; n++) d[o + n] = c[n] + (RELIEF_WATER[n] - c[n]) * wet;
+      const edge = Math.min(ey, Math.min(i + 0.5, tw - i - 0.5) / tw);
+      if (edge < opts.border) d[o + 3] = 255 * smoothstep(0.01, opts.border, edge);
+    }
+  });
+  cx.putImageData(img, 0, 0);
+  return cv;
+}
+
+/** Colours of a 3D mountain's points on the shaded terrain map, matching the ground around it. */
+export function reliefVertexColours(mapR: Float32Array, nx: number, nz: number, cell: number): Uint8Array {
+  const light = reliefLight(mapR, nx, nz, cell, cell, RELIEF_EXAGGERATE.city);
+  const out = new Uint8Array(nx * nz * 3);
+  for (let k = 0; k < nx * nz; k++) out.set(reliefColour(RELIEF_LAND, mapR[k], light[k]), k * 3);
+  return out;
+}
+
+/** How much steeper than life the shading treats slopes: more on the coarse wide map, whose cells flatten them. */
+export const RELIEF_EXAGGERATE = { city: 1.6, region: 3.2 };

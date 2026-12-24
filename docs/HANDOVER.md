@@ -397,3 +397,13 @@ The owner chose real OpenStreetMap data, but the previous session could not down
 - Madinah and Makkah fly like the arrows (Makkah = the opening view) and turn gold while that city is in view. Umrah flies to the Masjid al-Haram view, where the step pins are, and sets the sheet's bar to "Umrah in seven steps"; the sheet stays closed.
 - The Umrah icon shows a human figure, against the "never render an image of a person" rule. It was drawn because the owner sent it as the reference; the owner has been asked to confirm.
 - **24 Nov 2026 (owner):** icon lines are 1.25 px on screen (`stroke-width: 1.0714` in the 24-unit icon drawn at 28 px). The Makkah and Madinah arrows are hidden whenever the camera is closer than 10 km, so neither mosque view shows the arrow to the other mosque (`updatePointer` in `CityScene.ts`). This also hides them if the user pinches in closer than 10 km anywhere.
+
+## Shaded terrain map: a separate version (owner, 24 Dec 2026)
+
+The owner sent a screenshot of a soft shaded-relief map (OpenStreetMap and Protomaps, San Francisco) and asked "to see a separate version using this type of map". It was read as Murshid's own Makkah and Madinah maps in that style, next to the normal map, which is unchanged. **Awaiting the owner's verdict.**
+
+- Open it with `?map=relief`, or build with `VITE_MAP_STYLE=relief` (its own preview page). Code: `src/scene/relief.ts` (colours, streets, shading), `paintRelief` in `papercut.ts`, `addReliefRoads` / `addRegionRoads` in `CityScene.ts`, and the `[data-map='terrain']` block in `styles.css`.
+- **Real:** hills (the same Copernicus heights, shading exaggerated 1.6 times near the cities and 3.2 times on the wide map), streets, main roads between the cities, sea, and town names (OpenStreetMap's English spellings, not reviewed by the owner). Not Protomaps: nothing is loaded from a map server.
+- **The sage tint is height, not plants.** On the reference green is vegetation; here it marks higher ground. Mapped parks and farms are a slightly different green.
+- Land, sea and road colours follow the reference; the rest are close matches. Building colours are still the owner's Papercut ones, and the interface is not restyled. Map names use Barlow. Step markers are dark circles, rust when chosen.
+- Small streets fade out from 22 to 42 km, secondary roads from 70 to 130 km. The main roads stop where the regional download stops (21.1 to 24.8 N).

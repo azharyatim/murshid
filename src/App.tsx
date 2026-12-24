@@ -11,8 +11,10 @@ import {
   CLAY_MODEL,
   CLAY_PAPERCUT,
   CLAY_PLAIN_GREY,
+  CLAY_RELIEF,
 } from './themes';
 import { PAPER_OWNER, PAPER_STAGES } from './scene/papercut';
+import { RELIEF } from './scene/relief';
 import { MARWA, SAFA, STEPS } from './data/steps';
 import { MIQATS, MOSQUES, PLACES as SITES, type Place } from './data/places';
 import { loadCity, loadRegion, type CityData, type RegionData } from './scene/realCity';
@@ -117,6 +119,14 @@ function greenDome(m: CityData | null): [number, number] | null {
   return [ox + x / (r.length / 2), oz + z / (r.length / 2)];
 }
 
+/** Shaded terrain map: other cities and towns, named as OpenStreetMap has them in English. Makkah, Madinah and Badr have their own labels. */
+function townLabels(r: RegionData) {
+  const own = ['Mecca', 'Medina', 'Badr Hunayn'];
+  const list = (from: RegionData['towns'], big: boolean) =>
+    from.flatMap((t) => (t.nameEn && !own.includes(t.nameEn) ? [{ name: t.nameEn, pos: t.pos as [number, number], big }] : []));
+  return [...list(r.cities, true), ...list(r.towns, false)];
+}
+
 /** How far to stand back when a place is chosen (metres). */
 function focusDistance(p: Place) {
   if (p.kind === 'miqat') return 9000;
@@ -169,7 +179,9 @@ const PAPER = LOOK === 'papercut';
 /** How far out the camera sits when a step 3 to 7 is chosen (owner, 13 Dec 2026). */
 const STEP_VIEW_DISTANCE = 1_500;
 const STREET_VIEW = PAPER ? PAPER_STAGES.growStart : 8_000;
-const SCENE_THEME = THEMES[LOOK_KEY];
+// The shaded terrain map (?map=relief, src/scene/relief.ts): a separate version of the Papercut look's map.
+const TERRAIN = PAPER && RELIEF;
+const SCENE_THEME = TERRAIN ? CLAY_RELIEF : THEMES[LOOK_KEY];
 // Option A (cyan-light), green, cyan-grey and clay-grey are drawn on real OpenStreetMap data; the other looks
 // keep the illustrative city so they can still be compared.
 const REAL_CITY = ['cyan-light', 'green', 'cyan-grey', 'clay-grey', 'day', 'papercut'].includes(LOOK_KEY);
@@ -278,6 +290,11 @@ export function App() {
       CITY_LABELS.forEach((c) => {
         const p = SITES.find((s) => s.id === c.placeId)!;
         pins.push({ el: pinEls.current.get(`city-${c.name}`)!, pos: sitePos(p), minDist: CITY_VIEW });
+      });
+    }
+    if (TERRAIN && regionNow) {
+      townLabels(regionNow.region).forEach((t) => {
+        pins.push({ el: pinEls.current.get(`town-${t.name}`)!, pos: t.pos, minDist: 20_000, ...(t.big ? {} : { maxDist: 260_000 }) });
       });
     }
     scene.setPins(pins);
@@ -490,7 +507,7 @@ export function App() {
   const distance = place ? distanceText(place) : null;
 
   return (
-    <div className="app" data-look={LOOK}>
+    <div className="app" data-look={LOOK} data-map={TERRAIN ? 'terrain' : undefined}>
       <div className="stage">
         <canvas
           ref={canvasRef}
@@ -521,6 +538,14 @@ export function App() {
               <span>{p.name}</span>
             </span>
           ))}
+          {TERRAIN &&
+            regional &&
+            city &&
+            townLabels(regional.region).map((t) => (
+              <span key={t.name} ref={setPinEl(`town-${t.name}`)} className={`town${t.big ? ' is-big' : ''}`}>
+                <span>{t.name}</span>
+              </span>
+            ))}
           {showRegion &&
             CITY_LABELS.map((c) => (
               <button
@@ -686,7 +711,7 @@ export function App() {
           {paperStage && (
             // TEMPORARY, for the owner's reference while tuning: zoom distance, stage and frame rate.
             <p className="paper-readout" aria-live="off">
-              {formatDistance(paperStage.distance)} · {paperStage.level} · {paperStage.fps === null ? 'still' : `${paperStage.fps} fps`}
+              {formatDistance(paperStage.distance)} · {TERRAIN && paperStage.level === 'Papercut map' ? 'Terrain map' : paperStage.level} · {paperStage.fps === null ? 'still' : `${paperStage.fps} fps`}
             </p>
           )}
           </div>
@@ -740,7 +765,9 @@ export function App() {
         )}
 
         <p className="notice">
-          {city && PAPER
+          {city && TERRAIN
+            ? '© OpenStreetMap · Contains modified Copernicus data'
+            : city && PAPER
             ? 'Elevation: modified Copernicus data. Buildings © OpenStreetMap.'
             : city
             ? 'Map © OpenStreetMap. Some heights estimated.'

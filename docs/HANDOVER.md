@@ -402,7 +402,7 @@ The owner chose real OpenStreetMap data, but the previous session could not down
 
 The owner sent a screenshot of a soft shaded-relief map (OpenStreetMap and Protomaps, San Francisco) and asked "to see a separate version using this type of map". It was read as Murshid's own Makkah and Madinah maps in that style, next to the normal map, which is unchanged. **Awaiting the owner's verdict.**
 
-- Open it with `?map=relief`, or build with `VITE_MAP_STYLE=relief` (its own preview page). Code: `src/scene/relief.ts` (colours, streets, shading), `paintRelief` in `papercut.ts`, `addReliefRoads` / `addRegionRoads` in `CityScene.ts`, and the `[data-map='terrain']` block in `styles.css`.
+- Open it with `?map=relief`, or build with `VITE_MAP_STYLE=relief` (its own preview page, "Murshid Terrain Map Preview": https://claude.ai/artifact/9piGPB2o7hpvPnGNwjGjBv). Code: `src/scene/relief.ts` (colours, streets, shading), `paintRelief` in `papercut.ts`, `addReliefRoads` / `addRegionRoads` in `CityScene.ts`, and the `[data-map='terrain']` block in `styles.css`.
 - **Real:** hills (the same Copernicus heights, shading exaggerated 1.6 times near the cities and 3.2 times on the wide map), streets, main roads between the cities, sea, and town names (OpenStreetMap's English spellings, not reviewed by the owner). Not Protomaps: nothing is loaded from a map server.
 - **The sage tint is height, not plants.** On the reference green is vegetation; here it marks higher ground. Mapped parks and farms are a slightly different green.
 - Land, sea and road colours follow the reference; the rest are close matches. Building colours are still the owner's Papercut ones, and the interface is not restyled. Map names use Barlow. Step markers are dark circles, rust when chosen.

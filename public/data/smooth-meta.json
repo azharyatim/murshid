@@ -1,0 +1,32 @@
+{
+ "source": "Copernicus DEM GLO-30 (ESA / DLR / Airbus). Contains modified Copernicus data.",
+ "baked": "2026-12-11T04:52:55.122Z",
+ "makkah": {
+  "x": 0,
+  "z": 0,
+  "half": 4000,
+  "n": 320,
+  "metresScale": 4
+ },
+ "madinah": {
+  "x": -22041.32529835432,
+  "z": -338850.35247555556,
+  "half": 4000,
+  "n": 320,
+  "metresScale": 4
+ },
+ "makkahMid": {
+  "x": 0,
+  "z": 0,
+  "half": 16000,
+  "n": 1024,
+  "metresScale": 4
+ },
+ "madinahMid": {
+  "x": -22041.32529835432,
+  "z": -338850.35247555556,
+  "half": 16000,
+  "n": 1024,
+  "metresScale": 4
+ }
+}

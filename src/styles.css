@@ -2,18 +2,21 @@
 :root {
   /* Murshid "Day" colours (owner's scheme, matches data-palette='day' on
      branch claude/admiring-johnson-oalgb6). Use only these values. */
-  --bg: #e6ecef;
+  /* 24 Dec 2026: the owner asked for the colours of a reference page ("Fogline").
+     Was bg #e6ecef, ink #0d1424, muted #4a5873, line #d3dbe4, accent #8a5a00,
+     pin-line #6b7c99, pin-ink #1e2a47. */
+  --bg: #e6ebe8;
   --sheet: #ffffff;
-  --ink: #0d1424;
-  --muted: #4a5873;
-  --line: #d3dbe4;
+  --ink: #11252a;
+  --muted: #40545a;
+  --line: #d3dad6;
   /* Orange, chosen by the owner. Deeper than the map's #e8771a nodes so white
      text on it reaches 4.9:1 contrast (the node orange gives only 3:1). */
-  --accent: #8a5a00;
+  --accent: #cc3d1b;
   --accent-ink: #ffffff;
   /* Map pins: softer than the near-black ink, still 3:1 against white for the border. */
-  --pin-line: #6b7c99;
-  --pin-ink: #1e2a47;
+  --pin-line: #6b7d80;
+  --pin-ink: #11252a;
   /* Noto Naskh Arabic fills in characters Hanken lacks, such as \FDFA (the honorific after the Prophet's name). */
   --font-body: 'Hanken Grotesk Variable', 'Noto Naskh Arabic Variable', system-ui, sans-serif;
   --font-arabic: 'Noto Naskh Arabic Variable', serif;
@@ -152,7 +155,7 @@ button:focus-visible {
   font-weight: 700;
   font-size: 15px;
   line-height: 1;
-  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.14); /* soft, cool: midnight #0d1424, not black */
+  box-shadow: 0 1px 4px rgba(17, 37, 42, 0.14); /* soft, cool: midnight #0d1424, not black */
   transition: opacity 0.2s;
 }
 
@@ -465,7 +468,7 @@ h1 {
   border-radius: 50%;
   background: var(--sheet);
   border: 3px solid var(--pin-line);
-  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.14); /* soft, cool: midnight #0d1424, not black */
+  box-shadow: 0 1px 4px rgba(17, 37, 42, 0.14); /* soft, cool: midnight #0d1424, not black */
 }
 
 .spot-name {
@@ -639,7 +642,7 @@ h1 {
   font-weight: 700;
   white-space: nowrap;
   pointer-events: none; /* see .pin */
-  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.14);
+  box-shadow: 0 1px 4px rgba(17, 37, 42, 0.14);
 }
 
 .city-label:focus-visible {
@@ -919,7 +922,7 @@ h1 {
   left: 50%;
   bottom: 0;
   border-radius: 50% 50% 46% 54% / 60% 55% 45% 40%;
-  box-shadow: 0 2px 0 rgb(13 20 36 / 0.1);
+  box-shadow: 0 2px 0 rgb(17 37 42 / 0.1);
   translate: -50% 0;
   animation: paper-lift 1.5s ease-in-out infinite;
 }
@@ -927,14 +930,14 @@ h1 {
 .map-loading-paper i:nth-child(1) {
   width: 96px;
   height: 40px;
-  background: #ecdec4;
+  background: #e7eae3;
 }
 
 .map-loading-paper i:nth-child(2) {
   width: 66px;
   height: 30px;
   bottom: 14px;
-  background: #eae6c9;
+  background: #cfe0c3;
   animation-delay: 0.18s;
 }
 
@@ -942,7 +945,7 @@ h1 {
   width: 38px;
   height: 20px;
   bottom: 26px;
-  background: #e9dba0;
+  background: #b4cdd4;
   animation-delay: 0.36s;
 }
 
@@ -980,7 +983,7 @@ h1 {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.12);
+  box-shadow: 0 1px 4px rgba(17, 37, 42, 0.12);
   border: 1px solid var(--line);
   background: var(--sheet);
   color: var(--ink);
@@ -1055,7 +1058,7 @@ h1 {
   border-radius: 24px;
   border: 1px solid var(--line);
   background: var(--sheet);
-  box-shadow: 0 1px 4px rgba(13, 20, 36, 0.12);
+  box-shadow: 0 1px 4px rgba(17, 37, 42, 0.12);
   color: var(--muted);
 }
 
@@ -1130,7 +1133,7 @@ h1 {
   /* Not quite opaque on purpose: with a fully opaque scrolling list, Chromium cut a
      hole in the map below it, the size of the list's hidden (scrolled) part. */
   background: color-mix(in srgb, var(--sheet) 98%, transparent);
-  box-shadow: 0 6px 20px rgba(13, 20, 36, 0.14);
+  box-shadow: 0 6px 20px rgba(17, 37, 42, 0.14);
 }
 
 .place-search-list h2 {

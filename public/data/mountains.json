@@ -1,0 +1,47 @@
+{
+ "source": "Copernicus DEM GLO-30 (ESA / DLR / Airbus). Contains modified Copernicus data.",
+ "uhud": {
+  "x": -9738.309290683292,
+  "z": -173822.32799999992,
+  "halfX": 7000,
+  "halfZ": 4000,
+  "nx": 700,
+  "nz": 400,
+  "metresScale": 4,
+  "peakRelief": 457,
+  "baked": "2026-12-11T04:55:34.752Z"
+ },
+ "nur": {
+  "x": 14320.440083246842,
+  "z": 164998.52280000004,
+  "halfX": 2500,
+  "halfZ": 2500,
+  "nx": 250,
+  "nz": 250,
+  "metresScale": 4,
+  "peakRelief": 496,
+  "baked": "2026-12-11T04:55:35.983Z"
+ },
+ "thawr": {
+  "x": 13315.856598523867,
+  "z": 173932.90200000003,
+  "halfX": 2500,
+  "halfZ": 2500,
+  "nx": 250,
+  "nz": 250,
+  "metresScale": 4,
+  "peakRelief": 481,
+  "baked": "2026-12-11T04:55:37.191Z"
+ },
+ "rahmah": {
+  "x": 27072.499828099786,
+  "z": 176387.64479999983,
+  "halfX": 1000,
+  "halfZ": 1000,
+  "nx": 200,
+  "nz": 200,
+  "metresScale": 4,
+  "peakRelief": 81,
+  "baked": "2026-12-11T04:55:39.452Z"
+ }
+}

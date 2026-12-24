@@ -40,6 +40,7 @@ import {
   type TerrainGrid,
 } from './papercut';
 import { roadMeshes, updateRoads } from './roads';
+import { addExtraBuildings, DISTRICT_FAR, DISTRICT_NEAR, districtLabels, EXTRA_ON, extraMaterial, loadExtra, type DistrictLabel } from './extraCity';
 import { addGroundContours, CONTOUR_FADE, CONTOUR_FULL, CONTOUR_START, heightTexture } from './contours';
 import { mountainMesh, reliefAt, type MountainLook, type MountainMeta } from './mountains';
 
@@ -197,6 +198,9 @@ export interface Pin {
   maxDist?: number;
   /** Height in metres the pin points at: just above whatever stands there. Set by setPins. */
   y?: number;
+  /** Where it was last drawn on screen, and its label's width (pixels), so district names keep clear. */
+  at?: [number, number];
+  labelWidth?: number;
 }
 
 /**
@@ -302,7 +306,7 @@ export class CityScene {
   /** Highest pixel density drawn (Papercut phones: 1.75, to keep the frame rate up). */
   private ratioCap = 2;
   /** On-screen arrows pointing to places that are off screen (the Makkah and Madinah arrows). */
-  private pointers: { el: HTMLElement; pos: [number, number] }[] = [];
+  private pointers: { el: HTMLElement; pos: [number, number]; at?: [number, number] }[] = [];
   /**
    * Flat layers lying on the ground (sea, streets, road lines), each lifted a
    * little more than the one below. The lift grows with viewing distance: far
@@ -834,6 +838,107 @@ export class CityScene {
     }
   }
 
+  // The Protomaps trial (src/scene/extraCity.ts): district names and more buildings.
+  private extra = EXTRA_ON ? extraMaterial() : null;
+  private extraCities = new Map<string, THREE.Group>();
+  private districts: DistrictLabel[] = [];
+  private districtLayer: HTMLElement | null = null;
+  private disposed = false;
+
+  /** Where the district names go: a layer over the map, under the pins. */
+  setDistrictLayer(el: HTMLElement | null) {
+    this.districtLayer = el;
+  }
+
+  /** Loads one city's extra data the first time the camera is near it. */
+  private async ensureExtra(c: PaperCity) {
+    if (!this.extra || this.extraCities.has(c.terrainKey)) return;
+    const group = new THREE.Group();
+    group.position.copy(c.centre);
+    group.visible = false;
+    this.extraCities.set(c.terrainKey, group);
+    try {
+      const data = await loadExtra(c.terrainKey);
+      this.mountainsLoad ??= this.loadMountains();
+      await this.mountainsLoad;
+      if (this.disposed) return;
+      if (this.districtLayer) this.districts.push(...districtLabels(this.districtLayer, data.districts, c.centre.x, c.centre.z));
+      this.scene.add(group);
+      this.flatLayers.push({ obj: group, level: 3 });
+      this.needsRender = true;
+      const ground = (x: number, z: number) => {
+        let top = 0;
+        for (const m of this.mountains) top = Math.max(top, reliefAt(m.relief, m.meta, x + c.centre.x, z + c.centre.z));
+        return top;
+      };
+      await addExtraBuildings(group, data, this.extra.mat, ground, () => !this.disposed);
+      this.needsRender = true;
+    } catch (e) {
+      console.error('Could not load the Protomaps data', e);
+    }
+  }
+
+  /** The extra buildings follow the same stages as the two cities: flat footprints, then rising. */
+  private updateExtra(d: number[]) {
+    if (!this.extra) return;
+    const S = PAPER_STAGES;
+    const { mat, grow } = this.extra;
+    const dist = this.distance();
+    const f = smoothstep(S.footStart, S.footFull, dist);
+    grow.value = 0.03 + 0.97 * smoothstep(S.growStart, S.growEnd, dist);
+    mat.opacity = f;
+    mat.transparent = f < 0.999;
+    mat.depthWrite = f > 0.5;
+    this.paper!.cities.forEach((c, i) => {
+      if (this.paper!.regionDone && d[i] < S.footStart * 1.4) void this.ensureExtra(c);
+      const g = this.extraCities.get(c.terrainKey);
+      if (g) g.visible = f > 0.01 && d[i] < S.footStart * 1.4;
+    });
+  }
+
+  /**
+   * Places the district names. A name shows only where it fits: never over a pin's label or another
+   * district, and one already on screen keeps its spot, so names do not flicker as the map moves.
+   */
+  private updateDistricts(w: number, h: number) {
+    if (!this.districts.length) return;
+    const d = this.distance();
+    const alpha = smoothstep(DISTRICT_FAR, DISTRICT_FAR * 0.8, d) * smoothstep(DISTRICT_NEAR, DISTRICT_NEAR * 1.3, d);
+    const taken: [number, number, number, number][] = [];
+    if (alpha > 0.04)
+      for (const p of this.pins) {
+        if (p.el.style.visibility !== 'visible' || !p.at) continue;
+        const width = (p.labelWidth ??= Math.max(p.el.offsetWidth, (p.el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0) || 44);
+        taken.push([p.at[0] - 24, p.at[1] - 24, p.at[0] + width, p.at[1] + 24]);
+      }
+    // The Makkah and Madinah arrows, with their names below.
+    for (const p of this.pointers) if (p.at && p.el.style.visibility !== 'hidden') taken.push([p.at[0] - 48, p.at[1] - 30, p.at[0] + 48, p.at[1] + 40]);
+    // The round buttons at the top right and the map controls at the bottom right.
+    taken.push([w - 64, 0, w, 178], [w - 64, h - 140, w, h]);
+    const cam = this.camera.position;
+    const order = [...this.districts].sort((a, b) => Number(b.shown) - Number(a.shown));
+    for (const l of order) {
+      this.tmp.set(l.x, 0, l.z);
+      const near = cam.distanceTo(this.tmp) < d * 2.2;
+      this.tmp.project(this.camera);
+      const x = (this.tmp.x * 0.5 + 0.5) * w, y = (-this.tmp.y * 0.5 + 0.5) * h;
+      let show = alpha > 0.04 && near && this.tmp.z < 1 && x > 0 && x < w && y > 0 && y < h;
+      if (show) {
+        l.w ||= l.el.offsetWidth;
+        l.h ||= l.el.offsetHeight;
+        const box: [number, number, number, number] = [x - l.w / 2 - 6, y - l.h / 2 - 4, x + l.w / 2 + 6, y + l.h / 2 + 4];
+        // Whole names only: not cut off at the sides or under the search bar.
+        show = box[0] > 0 && box[2] < w && box[1] > 64 && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
+        if (show) taken.push(box);
+      }
+      l.shown = show;
+      l.el.style.visibility = show ? 'visible' : 'hidden';
+      if (!show) continue;
+      l.el.style.opacity = alpha < 1 ? alpha.toFixed(2) : '';
+      l.el.style.transform = `translate(${(x - l.w / 2).toFixed(1)}px, ${(y - l.h / 2).toFixed(1)}px)`;
+    }
+  }
+
   private paperTexture(cv: HTMLCanvasElement) {
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -992,6 +1097,7 @@ export class CityScene {
         this.needsRender = true;
       }
     }
+    this.updateExtra(d);
     // Mountains: shown close in, where they are big enough to read.
     for (const m of this.mountains) {
       // Raised only while the smooth look shows: further out the map is all contour lines.
@@ -1093,7 +1199,7 @@ export class CityScene {
     this.needsRender = true;
   }
 
-  private updatePointer(ptr: { el: HTMLElement; pos: [number, number] }, w: number, h: number) {
+  private updatePointer(ptr: { el: HTMLElement; pos: [number, number]; at?: [number, number] }, w: number, h: number) {
     const v = this.tmp.set(ptr.pos[0], 0, ptr.pos[1]).project(this.camera);
     const onScreen = v.z < 1 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.9;
     // No arrow to the other city in the mosque views (owner, 24 Nov 2026): closer than
@@ -1129,6 +1235,7 @@ export class CityScene {
     const y = cy + sy * k;
     ptr.el.style.visibility = 'visible';
     ptr.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    ptr.at = [x, y];
     ptr.el.style.setProperty('--angle', `${Math.atan2(sy, sx).toFixed(3)}rad`);
   }
 
@@ -1713,8 +1820,10 @@ export class CityScene {
       const x = (this.tmp.x * 0.5 + 0.5) * w;
       const y = (-this.tmp.y * 0.5 + 0.5) * h;
       pin.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      pin.at = [x, y];
     }
     for (const ptr of this.pointers) this.updatePointer(ptr, w, h);
+    this.updateDistricts(w, h);
   }
 
   /** Marks pins that a building stands in front of, so they can be drawn faded. */
@@ -1842,6 +1951,8 @@ export class CityScene {
   }
 
   dispose() {
+    this.disposed = true;
+    this.districts.forEach((l) => l.el.remove());
     this.cancelFade();
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();

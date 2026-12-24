@@ -401,3 +401,14 @@ The owner chose real OpenStreetMap data, but the previous session could not down
 ## Colour scheme from a reference map (24 Dec 2026)
 
 Azhar asked for the colours of a reference map page (a cycle planner called Fogline). Applied to the main map and app chrome: land #E7EAE3, water #B4CDD4, parks #CFE0C3, farms #D5E2CA, white streets with a #CBD2CC edge, main highways #E9D9B4, contour lines a cool grey-green, page background #E6EBE8, ink #11252A, accent #CC3D1B (white text on it is 4.9:1). Building colours (mosque, hotel, home, towers) are unchanged. The old values are noted in comments in papercut.ts and styles.css. Not yet applied to the terrain version (branch claude/project-thread-0io08i).
+
+## Protomaps trial: district names and more buildings (owner, 24 Dec 2026: "build it")
+
+A trial with its own preview page. The normal map and the terrain map are unchanged: it is on only with `?extra=protomaps`, or in a build made with `VITE_EXTRA=protomaps`.
+
+- **Protomaps is only a data source.** `scripts/bake-protomaps.mjs` (commands at its top) reads a cut-out of a Protomaps daily build and writes `public/data/protomaps-makkah.json` and `protomaps-madinah.json`. The app still draws everything itself and never calls Protomaps. The network allowlist needs `build.protomaps.com`. Streets were not replaced: Protomaps has about the same ones (3 to 4% more length).
+- **Added:** 86 district names in Makkah and 96 in Madinah (17 to 1.3 km out), and 10,724 and 2,584 building outlines within 16 km, outside the areas the city and place files already draw. Coverage is patchy because OpenStreetMap's is.
+- **Heights:** about 94% are ESTIMATES (12 m; hotels 30 m; 4 m in rough boxes around Mina, Muzdalifah and Arafah). The credit line says so. A building is coloured as a hotel or mosque when a mapped hotel or place of worship stands inside its outline; the rest take the homes colour, which is a guess.
+- **Names left out on purpose** (`SKIP` in the script): districts sharing a name with a site of Umrah or ziyarah (As Safa, Al Marwah, Zamzam, Al Maqam, Badr, Ohod, Dhu Al Hulayfah), places already on the map, "Haram visions", and the Hajj camp sectors. To be confirmed by the owner.
+- English spellings are OpenStreetMap's and not reviewed. Label style is a placeholder.
+- Code: `src/scene/extraCity.ts`; `ensureExtra`, `updateExtra` and `updateDistricts` in `CityScene.ts`; `.district` in `styles.css`. Not measured on a real phone.

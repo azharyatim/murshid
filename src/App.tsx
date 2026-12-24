@@ -13,6 +13,7 @@ import {
   CLAY_PLAIN_GREY,
 } from './themes';
 import { PAPER_OWNER, PAPER_STAGES } from './scene/papercut';
+import { EXTRA_ON } from './scene/extraCity';
 import { MARWA, SAFA, STEPS } from './data/steps';
 import { MIQATS, MOSQUES, PLACES as SITES, type Place } from './data/places';
 import { loadCity, loadRegion, type CityData, type RegionData } from './scene/realCity';
@@ -198,6 +199,7 @@ export function App() {
   const [tilted, setTilted] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const legendRef = useRef<HTMLDivElement>(null);
+  const districtsRef = useRef<HTMLDivElement>(null);
   // Papercut: the colour key is closed by default (owner's choice) and opened with its button.
   const [keyOpen, setKeyOpen] = useState(false);
 
@@ -264,6 +266,7 @@ export function App() {
       const dome = greenDome(regionNow.madinah);
       if (dome) pins.push({ el: pinEls.current.get('place-Green Dome')!, pos: dome, maxDist: STREET_VIEW });
       scene.setLegend(legendRef.current);
+      scene.setDistrictLayer(districtsRef.current);
       scene.onPaperStage = setPaperStage;
     }
     if (regionNow) {
@@ -503,6 +506,7 @@ export function App() {
           }}
         />
 
+        {PAPER && EXTRA_ON && <div ref={districtsRef} className="districts" />}
         <div className={`pins${miqatMode ? ' miqat-mode' : ''}`}>
           {PAPER && greenDome(regional?.madinah ?? null) && (
             <span ref={setPinEl('place-Green Dome')} className="place">
@@ -740,7 +744,9 @@ export function App() {
         )}
 
         <p className="notice">
-          {city && PAPER
+          {city && PAPER && EXTRA_ON
+            ? '© OpenStreetMap, modified Copernicus data. Most heights estimated.'
+            : city && PAPER
             ? 'Elevation: modified Copernicus data. Buildings © OpenStreetMap.'
             : city
             ? 'Map © OpenStreetMap. Some heights estimated.'

@@ -99,10 +99,12 @@ button:focus-visible {
 /* Long moves (Makkah to Madinah) fade the map out and back in instead of flying.
    The stage's background is set to the map's own colour while this runs. */
 .stage canvas,
+.stage .districts,
 .stage .pins {
   transition: opacity 180ms ease;
 }
 .stage.is-switching canvas,
+.stage.is-switching .districts,
 .stage.is-switching .pins {
   opacity: 0;
 }
@@ -1173,4 +1175,42 @@ h1 {
 .place-search-empty {
   margin: 10px 16px;
   color: var(--muted);
+}
+
+/* District names (Protomaps trial, 24 Dec 2026). Quieter than the pins: no box, a light halo. */
+.districts {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.district {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  visibility: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-shadow: 0 0 3px var(--sheet), 0 0 3px var(--sheet), 0 0 6px var(--sheet);
+  will-change: transform;
+}
+
+.district [lang='ar'] {
+  font-family: var(--font-arabic);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Keeps the trial's longer credit on one line at 390 px. */
+.districts ~ .notice {
+  padding-inline: 7px;
+  font-size: 11px;
+  white-space: nowrap;
 }

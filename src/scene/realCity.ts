@@ -79,6 +79,8 @@ export function paperBuildingGeometry(
   colourOf: (b: CityData['buildings'][number]) => string,
   /** Optional height override [base, top] in metres, e.g. to set the Green Dome on the mosque roof. */
   heightsOf?: (b: CityData['buildings'][number]) => [number, number] | null,
+  /** Told each building's vertex count, in the order they are merged. */
+  onPart?: (b: CityData['buildings'][number], vertices: number) => void,
 ) {
   const col = new THREE.Color();
   const parts = data.buildings.map((b) => {
@@ -86,6 +88,7 @@ export function paperBuildingGeometry(
     const geo = extrude(b.rings, top, base);
     col.set(colourOf(b));
     const n = geo.attributes.position.count;
+    onPart?.(b, n);
     const colors = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) colors.set([col.r, col.g, col.b], i * 3);
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
